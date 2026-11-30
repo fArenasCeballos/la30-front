@@ -2,7 +2,16 @@ import type { Order } from "@/types";
 import { StatusBadge } from "./StatusBadge";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "@/lib/formatPrice";
-import { Clock, ShoppingCart, MessageSquare } from "lucide-react";
+import {
+  Clock,
+  ShoppingCart,
+  MessageSquare,
+  Smartphone,
+  CheckCircle,
+  ShoppingBag,
+  User,
+} from "lucide-react";
+import { isAppOrder, isPrepaidOrder } from "@/lib/orderUtils";
 
 function timeAgo(dateStr: string | undefined | null): string {
   if (!dateStr) return "--";
@@ -48,7 +57,8 @@ export function OrderCard({
   const orderTotal = Number(order.total) || Number(order.total_amount) || 0;
   const baseRemaining = Math.max(0, orderTotal - previouslyPaid);
   const isPartiallyPaid = previouslyPaid > 0 && baseRemaining > 0;
-  const isKitchenOrReady = order.status === "en_preparacion" || order.status === "listo";
+  const isKitchenOrReady =
+    order.status === "en_preparacion" || order.status === "listo";
   const isFullyPaid =
     (previouslyPaid >= orderTotal && orderTotal > 0) ||
     order.is_paid ||
@@ -83,21 +93,52 @@ export function OrderCard({
                 <span>{timeAgo(order.created_at)}</span>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[9px] font-black text-slate-700 bg-slate-100 border border-slate-200/70 px-2 py-0.5 rounded-full uppercase tracking-wider truncate max-w-28 sm:max-w-32">
-                  {order.profiles?.name
-                    ? `Mesero: ${order.profiles.name}`
-                    : "Kiosko"}
-                </span>
+                {isAppOrder(order) ? (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-purple-500/15 text-purple-700 border border-purple-500/25 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <Smartphone className="size-2.5" /> APP MÓVIL
+                  </span>
+                ) : (
+                  <span className="text-[9px] font-black text-slate-700 bg-slate-100 border border-slate-200/70 px-2 py-0.5 rounded-full uppercase tracking-wider truncate max-w-28 sm:max-w-32">
+                    {order.profiles?.name
+                      ? `Mesero: ${order.profiles.name}`
+                      : "Kiosko"}
+                  </span>
+                )}
+                {isPrepaidOrder(order) && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-emerald-500/15 text-emerald-700 border border-emerald-500/25 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <CheckCircle className="size-2.5" /> PAGADO WOMPI
+                  </span>
+                )}
+                {!order.is_delivery && isAppOrder(order) && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-amber-500/15 text-amber-800 border border-amber-500/25 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <ShoppingBag className="size-2.5" /> RECOGER EN TIENDA
+                  </span>
+                )}
                 {order.isOfflinePending && (
                   <span className="inline-flex items-center gap-0.5 text-[8px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full uppercase tracking-widest animate-pulse shrink-0">
                     📶 Offline
                   </span>
                 )}
               </div>
+              {/* Cliente de la App */}
+              {isAppOrder(order) && order.delivery_name && (
+                <div className="flex items-center gap-1 text-[10px] font-black text-slate-800 pt-0.5 truncate">
+                  <User className="size-3 text-purple-600 shrink-0" />
+                  <span className="truncate">{order.delivery_name}</span>
+                  {order.delivery_phone && (
+                    <span className="text-[9px] font-bold text-slate-500 font-mono">
+                      ({order.delivery_phone})
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
-          <StatusBadge status={order.status} className="scale-90 origin-right shrink-0" />
+          <StatusBadge
+            status={order.status}
+            className="scale-90 origin-right shrink-0"
+          />
         </div>
 
         {/* Lista de Productos del Pedido */}
@@ -114,7 +155,9 @@ export function OrderCard({
                       <input
                         type="checkbox"
                         checked={!!item.is_completed}
-                        onChange={(e) => onToggleItem(item.id, e.target.checked)}
+                        onChange={(e) =>
+                          onToggleItem(item.id, e.target.checked)
+                        }
                         className="size-4 rounded border-slate-300 text-primary focus:ring-primary/20 cursor-pointer transition-all checked:scale-110"
                       />
                     </div>
@@ -225,4 +268,3 @@ export function OrderCard({
     </div>
   );
 }
-

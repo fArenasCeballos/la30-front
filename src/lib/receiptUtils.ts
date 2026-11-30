@@ -362,10 +362,19 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
     `;
   }
 
+  const isAppPickup =
+    !order.is_delivery &&
+    (order.order_source === "app" || Boolean(order.app_customer_id));
   const headerTitle = order.is_delivery
     ? "VENTA A DOMICILIO"
-    : "VENTA A LA MESA";
-  const locatorLabel = order.is_delivery ? "Domicilio No." : "Mesa No.";
+    : isAppPickup
+      ? "APP - RECOGER EN TIENDA"
+      : "VENTA A LA MESA";
+  const locatorLabel = order.is_delivery
+    ? "Domicilio No."
+    : isAppPickup
+      ? "Pedido No."
+      : "Mesa No.";
 
   let deliveryInfo = "";
   if (order.is_delivery) {
@@ -381,6 +390,13 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
       ${driverFirstName ? `<div class="row"><span class="bold">Domiciliario:</span><span class="bold">${driverFirstName.toUpperCase()}</span></div>` : ""}
       ${order.is_prepaid || order.order_source === "app" ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
+    `;
+  } else if (isAppPickup) {
+    deliveryInfo = `
+      <div class="row"><span class="bold">Modalidad:</span><span class="bold">RECOGER EN TIENDA</span></div>
+      <div class="row"><span class="bold">Cliente:</span><span class="bold">${(order.delivery_name ?? "Cliente").toUpperCase()}</span></div>
+      ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
+      <div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">100% PAGADO EN LÍNEA (WOMPI)</span></div>
     `;
   }
 
@@ -520,16 +536,23 @@ export function buildKitchenReceiptHTML(
   }
 
   const isInternal = Boolean(order.is_internal_consumption);
+  const isAppPickup =
+    !order.is_delivery &&
+    (order.order_source === "app" || Boolean(order.app_customer_id));
   const kitchenTitle = isInternal
     ? "CONSUMO INTERNO"
     : order.is_delivery
       ? "DOMICILIO"
-      : "PEDIDO";
+      : isAppPickup
+        ? "RECOGER EN TIENDA (APP)"
+        : "PEDIDO";
   const locatorLabel = isInternal
     ? "Beneficiario:"
     : order.is_delivery
       ? "Domicilio #"
-      : "Mesa #";
+      : isAppPickup
+        ? "Pedido #"
+        : "Mesa #";
 
   let deliveryInfo = "";
   if (order.is_delivery) {
@@ -546,6 +569,14 @@ export function buildKitchenReceiptHTML(
         </div>
       `;
     }
+  } else if (isAppPickup) {
+    deliveryInfo = `
+      <div style="font-size:14px; font-weight:bold; margin-top:5px; border:2px dashed #000000; padding:5px; background:#ffffff; color:#000000;">
+        <div><strong>CLIENTE:</strong> ${(order.delivery_name ?? "Cliente").toUpperCase()}</div>
+        ${order.delivery_phone ? `<div><strong>TEL:</strong> ${order.delivery_phone}</div>` : ""}
+        <div style="margin-top:2px; font-size:12px;">*** 100% PAGADO WOMPI ***</div>
+      </div>
+    `;
   }
 
   return `

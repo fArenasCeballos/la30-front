@@ -45,6 +45,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { shouldGenerateInvoice } from "@/lib/siigoService";
 import { SiigoInvoiceModal } from "@/components/SiigoInvoiceModal";
 import { deductStockFromOrder } from "@/lib/inventoryService";
+import { isAppOrder, isPrepaidOrder } from "@/lib/orderUtils";
 
 interface ReceiptState {
   order: Order;
@@ -123,9 +124,7 @@ export default function Caja() {
       const allCompletedOrders =
         dbOrders && dbOrders.length > 0
           ? (dbOrders as unknown as Order[])
-          : orders.filter((o) =>
-              ["entregado", "cancelado"].includes(o.status),
-            );
+          : orders.filter((o) => ["entregado", "cancelado"].includes(o.status));
 
       // Imprimir tirilla de cierre de turno
       if (allCompletedOrders.length > 0) {
@@ -178,6 +177,87 @@ export default function Caja() {
       setUpdatingIds((prev) => {
         const next = new Set(prev);
         next.delete(orderId);
+        return next;
+      });
+    }
+  };
+
+  const handleAcceptAndPrintAppOrder = async (order: Order) => {
+    if (updatingIds.has(order.id)) return;
+
+    setUpdatingIds((prev) => {
+      const next = new Set(prev);
+      next.add(order.id);
+      return next;
+    });
+
+    try {
+      const receiptData: ReceiptData = {
+        order,
+        cajeroName,
+        paymentMethod: "wompi",
+        paymentReceived: order.total || 0,
+        paymentChange: 0,
+      };
+
+      // 1. Imprimir recibo para el cliente
+      try {
+        await silentPrint(
+          buildCustomerReceiptHTML(receiptData),
+          `Recibo App - ${order.locator}`,
+        );
+      } catch (printErr) {
+        console.warn("Error imprimiendo recibo cliente:", printErr);
+      }
+
+      // 2. Imprimir comanda para cocina
+      try {
+        const items = (order.order_items ?? []).filter(
+          (i) => i.products != null,
+        );
+        const categoryGroups: Record<string, OrderItem[]> = {};
+        items.forEach((item) => {
+          const catName = item.products?.categories?.name || "General";
+          if (!categoryGroups[catName]) categoryGroups[catName] = [];
+          categoryGroups[catName].push(item);
+        });
+
+        const categoryKeys = Object.keys(categoryGroups);
+        if (categoryKeys.length > 0) {
+          const kitchenHTMLs = categoryKeys.map((catName) =>
+            buildKitchenReceiptHTML(receiptData, categoryGroups[catName]),
+          );
+          const combinedKitchenHTML = kitchenHTMLs.join(
+            '<div class="print-page-break"></div>',
+          );
+          await silentPrint(
+            combinedKitchenHTML,
+            `Comanda Cocina - ${order.locator}`,
+          );
+        }
+      } catch (kitchenPrintErr) {
+        console.warn("Error imprimiendo comanda cocina:", kitchenPrintErr);
+      }
+
+      // 3. Descontar inventario
+      deductStockFromOrder(order.id).catch(console.warn);
+
+      // 4. Actualizar estado directamente a 'en_preparacion' (Pasa directo a cocina sin cobrar)
+      const ok = await updateOrderStatus(order.id, "en_preparacion");
+      if (ok) {
+        toast.success(
+          `¡Pedido #${order.locator} aceptado! Comanda impresa y enviado a Cocina.`,
+        );
+        setActiveTab("cocina");
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Error al procesar pedido";
+      toast.error(`Error: ${msg}`);
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(order.id);
         return next;
       });
     }
@@ -257,7 +337,10 @@ export default function Caja() {
         const activeOrder = payingOrder;
 
         // Abrir modal de facturación electrónica Siigo si aplica
-        if (activeCompany?.siigo_enabled && shouldGenerateInvoice(method, breakdown)) {
+        if (
+          activeCompany?.siigo_enabled &&
+          shouldGenerateInvoice(method, breakdown)
+        ) {
           setSiigoOrder({ order: activeOrder, method, breakdown });
         }
 
@@ -357,11 +440,7 @@ export default function Caja() {
   return (
     <ErrorBoundary>
       <div className="section-container space-y-4 sm:space-y-6 pb-12 animate-in fade-in duration-300">
-        <Tabs
-          value={activeTab}
-          onValueChange={setActiveTab}
-          className="w-full"
-        >
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           {/* Barra Superior Vidriada y Pegajosa para Celular, iPad y PC */}
           <div className="bg-white/80 backdrop-blur-xl p-1.5 sm:p-2 rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs mb-4 sm:mb-6 sticky top-14 sm:top-16 z-30 flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex-1 w-full overflow-x-auto no-scrollbar">
@@ -458,67 +537,94 @@ export default function Caja() {
                       Sin pedidos pendientes
                     </h4>
                     <p className="text-xs text-slate-400 font-medium max-w-sm">
-                      Los pedidos creados desde Kiosko o comandas de mesero aparecerán aquí en tiempo real.
+                      Los pedidos creados desde Kiosko o comandas de mesero
+                      aparecerán aquí en tiempo real.
                     </p>
                   </div>
                 </div>
               ) : (
-                pendientes.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    actions={
-                      <div className="flex items-center gap-1.5 sm:gap-2 w-full">
-                        <Button
-                          size="sm"
-                          className="flex-1 rounded-xl h-10 font-bold uppercase tracking-wider text-[11px] bg-primary hover:bg-primary/90 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                          onClick={() =>
-                            handleUpdateStatus(order.id, "confirmado")
-                          }
-                          disabled={
-                            order.isOptimistic || updatingIds.has(order.id)
-                          }
-                        >
-                          {order.isOptimistic || updatingIds.has(order.id) ? (
-                            <Loader2 className="size-3.5 mr-1.5 animate-spin" />
+                pendientes.map((order) => {
+                  const isAppPrepaid =
+                    isAppOrder(order) || isPrepaidOrder(order);
+
+                  return (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      actions={
+                        <div className="flex items-center gap-1.5 sm:gap-2 w-full">
+                          {isAppPrepaid ? (
+                            <Button
+                              size="sm"
+                              className="flex-1 rounded-xl h-10 font-black uppercase tracking-wider text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-md transition-all active:scale-95 flex items-center justify-center cursor-pointer gap-1.5"
+                              onClick={() =>
+                                handleAcceptAndPrintAppOrder(order)
+                              }
+                              disabled={
+                                order.isOptimistic || updatingIds.has(order.id)
+                              }
+                            >
+                              {updatingIds.has(order.id) ? (
+                                <Loader2 className="size-3.5 mr-1.5 animate-spin" />
+                              ) : (
+                                <Printer className="size-3.5 mr-1.5" />
+                              )}
+                              Aceptar e Imprimir
+                            </Button>
                           ) : (
-                            <CheckCircle className="size-3.5 mr-1.5" />
+                            <Button
+                              size="sm"
+                              className="flex-1 rounded-xl h-10 font-bold uppercase tracking-wider text-[11px] bg-primary hover:bg-primary/90 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                              onClick={() =>
+                                handleUpdateStatus(order.id, "confirmado")
+                              }
+                              disabled={
+                                order.isOptimistic || updatingIds.has(order.id)
+                              }
+                            >
+                              {order.isOptimistic ||
+                              updatingIds.has(order.id) ? (
+                                <Loader2 className="size-3.5 mr-1.5 animate-spin" />
+                              ) : (
+                                <CheckCircle className="size-3.5 mr-1.5" />
+                              )}
+                              Confirmar
+                            </Button>
                           )}
-                          Confirmar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1 rounded-xl h-10 font-bold uppercase tracking-wider text-[11px] bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                          onClick={() => navigate(`/kiosko?edit=${order.id}`)}
-                          disabled={
-                            order.isOptimistic || updatingIds.has(order.id)
-                          }
-                        >
-                          <Edit className="size-3.5 mr-1.5" /> Editar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="rounded-xl size-10 text-red-500 hover:text-red-700 hover:bg-red-50 transition-all flex items-center justify-center cursor-pointer shrink-0"
-                          onClick={() =>
-                            handleUpdateStatus(order.id, "cancelado")
-                          }
-                          disabled={
-                            order.isOptimistic || updatingIds.has(order.id)
-                          }
-                          title="Cancelar pedido"
-                        >
-                          {updatingIds.has(order.id) ? (
-                            <Loader2 className="size-4 animate-spin text-red-500" />
-                          ) : (
-                            <XCircle className="size-4.5" />
-                          )}
-                        </Button>
-                      </div>
-                    }
-                  />
-                ))
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1 rounded-xl h-10 font-bold uppercase tracking-wider text-[11px] bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                            onClick={() => navigate(`/kiosko?edit=${order.id}`)}
+                            disabled={
+                              order.isOptimistic || updatingIds.has(order.id)
+                            }
+                          >
+                            <Edit className="size-3.5 mr-1.5" /> Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="rounded-xl size-10 text-red-500 hover:text-red-700 hover:bg-red-50 transition-all flex items-center justify-center cursor-pointer shrink-0"
+                            onClick={() =>
+                              handleUpdateStatus(order.id, "cancelado")
+                            }
+                            disabled={
+                              order.isOptimistic || updatingIds.has(order.id)
+                            }
+                            title="Cancelar pedido"
+                          >
+                            {updatingIds.has(order.id) ? (
+                              <Loader2 className="size-4 animate-spin text-red-500" />
+                            ) : (
+                              <XCircle className="size-4.5" />
+                            )}
+                          </Button>
+                        </div>
+                      }
+                    />
+                  );
+                })
               )}
             </div>
           </TabsContent>
@@ -539,7 +645,8 @@ export default function Caja() {
                       Nada pendiente por cobrar
                     </h4>
                     <p className="text-xs text-slate-400 font-medium max-w-sm">
-                      Todos los pedidos confirmados han sido cobrados o despachados a cocina.
+                      Todos los pedidos confirmados han sido cobrados o
+                      despachados a cocina.
                     </p>
                   </div>
                 </div>
@@ -772,7 +879,8 @@ export default function Caja() {
                       No hay pedidos listos
                     </h4>
                     <p className="text-xs text-slate-400 font-medium max-w-sm">
-                      Los pedidos completados por cocina aparecerán aquí para entrega al cliente.
+                      Los pedidos completados por cocina aparecerán aquí para
+                      entrega al cliente.
                     </p>
                   </div>
                 </div>
@@ -825,7 +933,8 @@ export default function Caja() {
                       Cierre de Caja Diario
                     </h3>
                     <p className="text-xs text-slate-400 font-medium max-w-lg">
-                      Consolida todas las transacciones del turno actual y genera la tirilla oficial de ventas para administración.
+                      Consolida todas las transacciones del turno actual y
+                      genera la tirilla oficial de ventas para administración.
                     </p>
                   </div>
                 </div>
@@ -862,7 +971,8 @@ export default function Caja() {
                         Sin historial en este turno
                       </h4>
                       <p className="text-xs text-slate-400 font-medium max-w-sm">
-                        Los pedidos entregados o cancelados se listarán aquí durante el turno activo.
+                        Los pedidos entregados o cancelados se listarán aquí
+                        durante el turno activo.
                       </p>
                     </div>
                   </div>
@@ -919,9 +1029,14 @@ export default function Caja() {
                             0),
                         0,
                       ) || 0;
-                    const orderTotal = Number(order.total) || Number(order.total_amount) || 0;
-                    const baseRemaining = Math.max(0, orderTotal - previouslyPaid);
-                    const isPartiallyPaid = previouslyPaid > 0 && baseRemaining > 0;
+                    const orderTotal =
+                      Number(order.total) || Number(order.total_amount) || 0;
+                    const baseRemaining = Math.max(
+                      0,
+                      orderTotal - previouslyPaid,
+                    );
+                    const isPartiallyPaid =
+                      previouslyPaid > 0 && baseRemaining > 0;
 
                     return (
                       <div
