@@ -11,7 +11,13 @@ const PARTNER_ID = "PosPyHCM";
 
 // ─── Timeouts ──────────────────────────────────────────────
 const AUTH_TIMEOUT_MS = 15_000; // 15s for auth
+const TAXES_TIMEOUT_MS = 15_000; // 15s for tax lookup
 const INVOICE_TIMEOUT_MS = 30_000; // 30s for invoice creation
+
+// ─── Impoconsumo (INC 8% - Restaurantes Colombia) ──────────
+const IMPOCONSUMO_RATE = 0.08;
+const IMPOCONSUMO_DIVISOR = 1 + IMPOCONSUMO_RATE; // 1.08
+const MAX_ROUNDING_RECOVERY_COP = 1.0; // Max cent-level diff allowed for automatic recovery
 
 // ─── Valid Payment Methods ─────────────────────────────────
 // Note: "mixto" is NOT a valid method here — the client decomposes mixed
@@ -155,6 +161,248 @@ async function getSiigoToken(): Promise<string> {
   throw lastError ?? new Error("Siigo auth failed after retries");
 }
 
+// ─── Impoconsumo Tax Lookup & Cache ────────────────────────
+interface SiigoTax {
+  id: number;
+  name?: string;
+  type?: string;
+  percentage?: number;
+  active?: boolean;
+}
+
+let cachedImpoconsumoTaxId: number | null = null;
+
+function findImpoconsumoTax(taxes: SiigoTax[]): SiigoTax | undefined {
+  const isImpoconsumo = (t: SiigoTax) => {
+    const haystack = `${t.type ?? ""} ${t.name ?? ""}`.toLowerCase();
+    return (
+      haystack.includes("impoconsumo") ||
+      haystack.includes("nationalconsumption") ||
+      haystack.includes("consumo")
+    );
+  };
+  const isEightPercent = (t: SiigoTax) => Number(t.percentage) === 8;
+  const isActive = (t: SiigoTax) => t.active !== false;
+
+  return (
+    taxes.find((t) => isActive(t) && isEightPercent(t) && isImpoconsumo(t)) ||
+    taxes.find((t) => isEightPercent(t) && isImpoconsumo(t)) ||
+    taxes.find((t) => isActive(t) && isEightPercent(t))
+  );
+}
+
+async function getImpoconsumoTaxId(token: string): Promise<number> {
+  // 1. Explicit env var override (optional, avoids API lookup)
+  const envTaxId = Deno.env.get("SIIGO_IMPOCONSUMO_TAX_ID");
+  if (envTaxId) {
+    const parsed = Number(envTaxId);
+    if (Number.isInteger(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+
+  // 2. Return cached ID if already resolved during this isolate lifecycle
+  if (cachedImpoconsumoTaxId !== null) {
+    return cachedImpoconsumoTaxId;
+  }
+
+  // 3. Auto-detect via Siigo API GET /v1/taxes (with 1 retry on 5xx / network)
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${token}`,
+    "Partner-Id": PARTNER_ID,
+  };
+
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetchWithTimeout(
+        `${SIIGO_API_URL}/taxes`,
+        { method: "GET", headers },
+        TAXES_TIMEOUT_MS,
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        const taxes: SiigoTax[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.results)
+            ? data.results
+            : [];
+
+        const matched = findImpoconsumoTax(taxes);
+        if (!matched || !Number.isFinite(Number(matched.id))) {
+          const summary = taxes
+            .map(
+              (t) =>
+                `${t.id}:${t.name ?? ""}(${t.type ?? ""},${t.percentage}%,active=${t.active})`,
+            )
+            .join(", ");
+          throw new Error(
+            `No active Impoconsumo 8% tax found in Siigo /v1/taxes. Available: [${summary}]`,
+          );
+        }
+
+        cachedImpoconsumoTaxId = Number(matched.id);
+        console.log(
+          `[Siigo] Auto-detected Impoconsumo 8% tax: id=${cachedImpoconsumoTaxId}, name="${matched.name}", type="${matched.type}", percentage=${matched.percentage}`,
+        );
+        return cachedImpoconsumoTaxId;
+      }
+
+      const errText = await res.text();
+
+      if (res.status === 401) {
+        // Invalidate cached token so the next request re-authenticates
+        cachedToken = null;
+        tokenExpiresAt = 0;
+      }
+
+      if (res.status >= 500 && attempt === 0) {
+        lastError = new Error(`Siigo /taxes failed (${res.status}): ${errText}`);
+        console.warn(
+          `Siigo /taxes attempt ${attempt + 1} failed (${res.status}), retrying in 1s...`,
+        );
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+
+      throw new Error(`Siigo /taxes failed (${res.status}): ${errText}`);
+    } catch (err) {
+      if (
+        attempt === 0 &&
+        !(err instanceof Error && err.message.includes("Siigo /taxes"))
+      ) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        console.warn(
+          `Siigo /taxes attempt ${attempt + 1} network error, retrying in 1s...`,
+        );
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  throw lastError ?? new Error("Siigo /taxes lookup failed after retries");
+}
+
+// ─── Impoconsumo Math & Rounding Helpers ───────────────────
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+}
+
+/**
+ * Converts a tax-included POS unit price (COP) into the pre-tax base unit price
+ * expected by Siigo API v1 (accepts up to 6 decimals on items[].price).
+ */
+function calculateBaseUnitPrice(unitPriceWithTax: number): number {
+  return roundTo(unitPriceWithTax / IMPOCONSUMO_DIVISOR, 6);
+}
+
+/**
+ * Computes invoice grand totals under Siigo's per-line and global rounding
+ * models so we can recover automatically if Siigo reports a cent-level
+ * `invalid_total_payments` mismatch.
+ */
+function computeSiigoInvoiceTotals(
+  items: Array<{ quantity: number; price: number }>,
+) {
+  let sumBase = 0;
+  let sumTaxPerLine = 0;
+  let sumExactBase = 0;
+
+  for (const item of items) {
+    const exactBase = item.price * item.quantity;
+    const lineBase = roundTo(exactBase, 2);
+    const lineTax = roundTo(lineBase * IMPOCONSUMO_RATE, 2);
+
+    sumExactBase += exactBase;
+    sumBase = roundTo(sumBase + lineBase, 2);
+    sumTaxPerLine = roundTo(sumTaxPerLine + lineTax, 2);
+  }
+
+  return {
+    sumBase,
+    sumTaxPerLine,
+    totalPerLine: roundTo(sumBase + sumTaxPerLine, 2),
+    totalGlobal: roundTo(sumBase + roundTo(sumBase * IMPOCONSUMO_RATE, 2), 2),
+    totalExact: roundTo(
+      roundTo(sumExactBase, 2) + roundTo(sumExactBase * IMPOCONSUMO_RATE, 2),
+      2,
+    ),
+  };
+}
+
+function isTotalPaymentsMismatch(siigoData: any): boolean {
+  const errors = Array.isArray(siigoData?.Errors) ? siigoData.Errors : [];
+  return errors.some(
+    (e: any) =>
+      String(e?.Code ?? "").toLowerCase() === "invalid_total_payments" ||
+      /total\s+payments/i.test(String(e?.Message ?? "")),
+  );
+}
+
+function parseLocalizedAmount(raw: string): number {
+  const cleaned = raw.replace(/[.,]+$/, "");
+  if (!cleaned) return NaN;
+
+  const hasComma = cleaned.includes(",");
+  const hasDot = cleaned.includes(".");
+
+  if (hasComma && hasDot) {
+    // Whichever separator appears last is the decimal separator
+    const lastComma = cleaned.lastIndexOf(",");
+    const lastDot = cleaned.lastIndexOf(".");
+    if (lastComma > lastDot) {
+      return Number(cleaned.replace(/\./g, "").replace(",", "."));
+    }
+    return Number(cleaned.replace(/,/g, ""));
+  }
+
+  if (hasComma) {
+    const parts = cleaned.split(",");
+    if (parts.length === 2 && parts[1].length <= 2) {
+      return Number(`${parts[0]}.${parts[1]}`);
+    }
+    return Number(cleaned.replace(/,/g, ""));
+  }
+
+  if (hasDot) {
+    const parts = cleaned.split(".");
+    if (parts.length === 2 && parts[1].length <= 2) {
+      return Number(cleaned);
+    }
+    return Number(cleaned.replace(/\./g, ""));
+  }
+
+  return Number(cleaned);
+}
+
+function extractExpectedTotalFromError(
+  siigoData: any,
+  referenceTotal: number,
+): number | null {
+  const errors = Array.isArray(siigoData?.Errors) ? siigoData.Errors : [];
+  for (const err of errors) {
+    const text = `${err?.Message ?? ""} ${err?.Detail ?? ""}`;
+    const matches = text.match(/\d[\d.,]*/g);
+    if (!matches) continue;
+    for (const raw of matches) {
+      const normalized = parseLocalizedAmount(raw);
+      if (
+        Number.isFinite(normalized) &&
+        Math.abs(normalized - referenceTotal) > 0 &&
+        Math.abs(normalized - referenceTotal) <= MAX_ROUNDING_RECOVERY_COP
+      ) {
+        return roundTo(normalized, 2);
+      }
+    }
+  }
+  return null;
+}
+
 // ─── Siigo Payment Type Mapping ────────────────────────────
 function mapPaymentType(method: string): number {
   switch (method) {
@@ -249,13 +497,18 @@ interface InvoiceRequest {
   customer?: any;
 }
 
-function buildInvoicePayload(req: InvoiceRequest) {
+function buildInvoicePayload(
+  req: InvoiceRequest,
+  impoconsumoTaxId: number,
+  paymentValueOverride?: number,
+) {
   // Use Colombia Time (UTC-5)
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Bogota",
   }).format(new Date());
 
-  // Build items — products are tax-exempt (Excluded)
+  // Build items — POS prices include 8% Impoconsumo (INC), so we send the
+  // pre-tax base unit price (unit_price / 1.08) and attach the Impoconsumo 8% tax.
   const items = req.items.map((item) => ({
     code:
       item.products?.siigo_code ||
@@ -263,9 +516,9 @@ function buildInvoicePayload(req: InvoiceRequest) {
       "POS-ITEM",
     description: item.products?.name || "Producto POS",
     quantity: item.quantity,
-    price: item.unit_price,
+    price: calculateBaseUnitPrice(item.unit_price),
     discount: 0,
-    taxes: [], // Exentos de IVA
+    taxes: [{ id: impoconsumoTaxId }],
   }));
 
   // Build payments array
@@ -275,7 +528,7 @@ function buildInvoicePayload(req: InvoiceRequest) {
   // (mixed payments are decomposed by the client into separate calls)
   payments.push({
     id: mapPaymentType(req.method),
-    value: req.total,
+    value: roundTo(paymentValueOverride ?? req.total, 2),
     due_date: today,
   });
 
@@ -287,10 +540,10 @@ function buildInvoicePayload(req: InvoiceRequest) {
     customer: req.customer || DEFAULTS.genericCustomer,
     seller: DEFAULTS.sellerId,
     stamp: {
-      send: true
+      send: true,
     },
     mail: {
-      send: true
+      send: true,
     },
     observations: `Pedido #${req.locator} — La 30`,
     items,
@@ -361,28 +614,76 @@ Deno.serve(async (rawReq: Request) => {
       );
     }
 
-    // ── 3. Get Siigo token (with retry + timeout) ──────────────────
+    // ── 3. Get Siigo token & Impoconsumo 8% tax ID (cached) ───────
     const token = await getSiigoToken();
+    const impoconsumoTaxId = await getImpoconsumoTaxId(token);
 
-    // ── 4. Build invoice payload ───────────────────────────────────
-    const invoicePayload = buildInvoicePayload(body);
+    // ── 4. Build invoice payload (pre-tax base + Impoconsumo 8%) ──
+    let invoicePayload = buildInvoicePayload(body, impoconsumoTaxId);
 
-    // ── 5. Send to Siigo (with timeout) ────────────────────────────
-    const siigoRes = await fetchWithTimeout(
-      `${SIIGO_API_URL}/invoices`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "Partner-Id": PARTNER_ID,
+    // ── 5. Send to Siigo (with timeout + cent-level rounding guard)
+    const postInvoiceToSiigo = async (payload: typeof invoicePayload) => {
+      const res = await fetchWithTimeout(
+        `${SIIGO_API_URL}/invoices`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+            "Partner-Id": PARTNER_ID,
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(invoicePayload),
-      },
-      INVOICE_TIMEOUT_MS,
-    );
+        INVOICE_TIMEOUT_MS,
+      );
+      const data = await res.json();
+      return { res, data };
+    };
 
-    const siigoData = await siigoRes.json();
+    let { res: siigoRes, data: siigoData } =
+      await postInvoiceToSiigo(invoicePayload);
+
+    // If Siigo rejects due to a cent-level rounding difference (e.g. $0.01)
+    // between our exact payment value and Siigo's per-line/global tax rounding,
+    // recover automatically with the matching rounded total (never > $1 COP diff).
+    if (!siigoRes.ok && isTotalPaymentsMismatch(siigoData)) {
+      const totals = computeSiigoInvoiceTotals(invoicePayload.items);
+      const triedValues = new Set<number>([invoicePayload.payments[0].value]);
+      const errorExpected = extractExpectedTotalFromError(
+        siigoData,
+        body.total,
+      );
+
+      const candidates = [
+        errorExpected,
+        totals.totalPerLine,
+        totals.totalGlobal,
+      ].filter(
+        (v): v is number =>
+          v !== null &&
+          !triedValues.has(v) &&
+          Math.abs(v - body.total) <= MAX_ROUNDING_RECOVERY_COP,
+      );
+
+      for (const candidateTotal of candidates) {
+        if (triedValues.has(candidateTotal)) continue;
+        triedValues.add(candidateTotal);
+        console.warn(
+          `[Siigo] Retrying order ${body.orderId} with rounded payment value ${candidateTotal} (original: ${body.total}) due to invalid_total_payments`,
+        );
+        invoicePayload = buildInvoicePayload(
+          body,
+          impoconsumoTaxId,
+          candidateTotal,
+        );
+        const retry = await postInvoiceToSiigo(invoicePayload);
+        siigoRes = retry.res;
+        siigoData = retry.data;
+        if (siigoRes.ok || !isTotalPaymentsMismatch(siigoData)) {
+          break;
+        }
+      }
+    }
 
     // ── 6. Save to DB ──────────────────────────────────────────────
     const isSuccess = siigoRes.ok;
