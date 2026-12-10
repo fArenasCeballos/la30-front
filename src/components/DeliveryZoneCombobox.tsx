@@ -17,6 +17,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
+import { useAuth } from "@/context/AuthContext";
 import { useCompany } from "@/context/CompanyContext";
 import type { DeliveryZone, LatLngPoint } from "@/types";
 
@@ -41,6 +42,7 @@ export function DeliveryZoneCombobox({
   selectedZoneId,
 }: DeliveryZoneComboboxProps) {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
   const { activeCompany } = useCompany();
 
   const { data: zones = [] } = useQuery<DeliveryZone[]>({
@@ -64,8 +66,13 @@ export function DeliveryZoneCombobox({
 
       if (error) throw error;
 
-      // Auto-asociar en segundo plano las zonas legadas (company_id nulo) a la empresa activa La 30
-      if (data && activeCompany?.id && (activeCompany.slug === "la30" || !activeCompany.slug)) {
+      // Auto-asociar en segundo plano las zonas legadas (company_id nulo) solo para admins
+      if (
+        user?.role === "admin" &&
+        data &&
+        activeCompany?.id &&
+        (activeCompany.slug === "la30" || !activeCompany.slug)
+      ) {
         const unassigned = (data as unknown as DeliveryZoneRow[]).filter(
           (z) => !z.company_id,
         );

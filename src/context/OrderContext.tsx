@@ -16,6 +16,28 @@ import { toast } from "sonner";
 
 import { getShiftStart } from "@/lib/shiftUtils";
 import { deductStockFromOrder } from "@/lib/inventoryService";
+
+const REQUEST_TIMEOUT_MS = 15000;
+
+async function withTimeout<T>(
+  promise: PromiseLike<T>,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+  timeoutMessage = "Tiempo de espera agotado al conectar con el servidor",
+): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`TIMEOUT: ${timeoutMessage}`));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([Promise.resolve(promise), timeoutPromise]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
 type OrderItemInput = {
   product_id: string;
   quantity: number;
@@ -32,7 +54,7 @@ export interface OrderContextType {
     locator: string,
     items: OrderItemInput[],
     notes?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   addDeliveryOrder: (
     locator: string,
     items: OrderItemInput[],
@@ -44,7 +66,7 @@ export interface OrderContextType {
       driver_id?: string;
     },
     notes?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   updateOrder: (
     orderId: string,
     locator: string,
@@ -153,7 +175,13 @@ export interface OfflineOrderQueueItem {
   locator: string;
   items: OrderItemInput[];
   notes?: string;
-  deliveryInfo?: { name: string; address: string; phone: string; fee: number };
+  deliveryInfo?: {
+    name: string;
+    address: string;
+    phone: string;
+    fee: number;
+    driver_id?: string;
+  };
   order: Order;
 }
 
@@ -378,12 +406,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     for (const item of queue) {
       try {
         if (item.type === "delivery" && item.deliveryInfo) {
-          const { data, error } = await supabase.rpc("create_order", {
-            p_locator: item.locator,
-            p_items: item.items as unknown as Json,
-            p_notes: item.notes || null,
-            p_store_id: storeId || null,
-          });
+          const { data, error } = await withTimeout(
+            supabase.rpc("create_order", {
+              p_locator: item.locator,
+              p_items: item.items as unknown as Json,
+              p_notes: item.notes || null,
+              p_store_id: storeId || null,
+            }),
+          );
           if (error) throw error;
 
           const createdOrder = data as unknown as {
@@ -396,26 +426,38 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           );
           const grandTotal = itemsTotal + item.deliveryInfo.fee;
 
-          const { error: updateError } = await supabase
-            .from("orders")
-            .update({
-              delivery_name: item.deliveryInfo.name,
-              delivery_address: item.deliveryInfo.address,
-              delivery_phone: item.deliveryInfo.phone,
-              delivery_fee: item.deliveryInfo.fee,
-              is_delivery: true,
-              total: grandTotal,
-            })
-            .eq("id", createdOrder.order_id);
+          const { data: updatedOrder, error: updateError } = await withTimeout(
+            supabase
+              .from("orders")
+              .update({
+                delivery_name: item.deliveryInfo.name,
+                delivery_address: item.deliveryInfo.address,
+                delivery_phone: item.deliveryInfo.phone,
+                delivery_fee: item.deliveryInfo.fee,
+                driver_id: item.deliveryInfo.driver_id || null,
+                is_delivery: true,
+                total: grandTotal,
+              })
+              .eq("id", createdOrder.order_id)
+              .select("id")
+              .maybeSingle(),
+          );
 
           if (updateError) throw updateError;
+          if (!updatedOrder) {
+            throw new Error(
+              "No se pudieron guardar los datos de domicilio (sin permisos)",
+            );
+          }
         } else {
-          const { error } = await supabase.rpc("create_order", {
-            p_locator: item.locator,
-            p_items: item.items as unknown as Json,
-            p_notes: item.notes || null,
-            p_store_id: storeId || null,
-          });
+          const { error } = await withTimeout(
+            supabase.rpc("create_order", {
+              p_locator: item.locator,
+              p_items: item.items as unknown as Json,
+              p_notes: item.notes || null,
+              p_store_id: storeId || null,
+            }),
+          );
           if (error) throw error;
         }
       } catch (err) {
@@ -473,7 +515,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   }, [syncOfflineQueue]);
 
   const addOrder = useCallback(
-    async (locator: string, items: OrderItemInput[], notes?: string) => {
+    async (
+      locator: string,
+      items: OrderItemInput[],
+      notes?: string,
+    ): Promise<boolean> => {
       const tempId = crypto.randomUUID();
       const total_amount = items.reduce(
         (sum, i) =>
@@ -567,7 +613,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           ["active-orders", user?.id, storeId],
           updateList,
         );
-        return;
+        return true;
       }
 
       // Flujo normal con soporte de fallo de internet imprevisto
@@ -582,12 +628,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       );
 
       try {
-        const { data, error } = await supabase.rpc("create_order", {
-          p_locator: locator,
-          p_items: items as unknown as Json,
-          p_notes: notes || null,
-          p_store_id: storeId || null,
-        });
+        const { data, error } = await withTimeout(
+          supabase.rpc("create_order", {
+            p_locator: locator,
+            p_items: items as unknown as Json,
+            p_notes: notes || null,
+            p_store_id: storeId || null,
+          }),
+        );
 
         if (error) throw error;
 
@@ -599,6 +647,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         queryClient.invalidateQueries({
           queryKey: ["active-orders", user?.id, storeId],
         });
+        return true;
       } catch (e: unknown) {
         const err = e as { message?: string; status?: number };
         console.warn("Fallo al enviar pedido, analizando conexión:", err);
@@ -639,6 +688,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
             ["active-orders", user?.id, storeId],
             updateListOffline,
           );
+          return true;
         } else {
           toast.error(`Error: ${err.message || "Error al crear el pedido"}`);
           queryClient.invalidateQueries({
@@ -647,6 +697,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           queryClient.invalidateQueries({
             queryKey: ["active-orders", user?.id, storeId],
           });
+          return false;
         }
       }
     },
@@ -665,7 +716,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         driver_id?: string;
       },
       notes?: string,
-    ) => {
+    ): Promise<boolean> => {
       const tempId = crypto.randomUUID();
       const itemsTotal = items.reduce(
         (s, i) => s + (Number(i.unit_price) || 0) * (Number(i.quantity) || 0),
@@ -760,16 +811,21 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           ["active-orders", user?.id, storeId],
           updateList,
         );
-        return;
+        return true;
       }
 
+      let createdOrderId: string | null = null;
+      let createdLocator: string | null = null;
+
       try {
-        const { data, error } = await supabase.rpc("create_order", {
-          p_locator: locator,
-          p_items: items as unknown as Json,
-          p_notes: notes || null,
-          p_store_id: storeId || null,
-        });
+        const { data, error } = await withTimeout(
+          supabase.rpc("create_order", {
+            p_locator: locator,
+            p_items: items as unknown as Json,
+            p_notes: notes || null,
+            p_store_id: storeId || null,
+          }),
+        );
 
         if (error) throw error;
 
@@ -777,21 +833,32 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           order_id: string;
           locator: string;
         };
+        createdOrderId = createdOrder.order_id;
+        createdLocator = createdOrder.locator;
 
-        const { error: updateError } = await supabase
-          .from("orders")
-          .update({
-            delivery_name: deliveryInfo.name,
-            delivery_address: deliveryInfo.address,
-            delivery_phone: deliveryInfo.phone,
-            delivery_fee: deliveryInfo.fee,
-            driver_id: deliveryInfo.driver_id || null,
-            is_delivery: true,
-            total: grandTotal,
-          })
-          .eq("id", createdOrder.order_id);
+        const { data: updatedOrder, error: updateError } = await withTimeout(
+          supabase
+            .from("orders")
+            .update({
+              delivery_name: deliveryInfo.name,
+              delivery_address: deliveryInfo.address,
+              delivery_phone: deliveryInfo.phone,
+              delivery_fee: deliveryInfo.fee,
+              driver_id: deliveryInfo.driver_id || null,
+              is_delivery: true,
+              total: grandTotal,
+            })
+            .eq("id", createdOrder.order_id)
+            .select("id")
+            .maybeSingle(),
+        );
 
         if (updateError) throw updateError;
+        if (!updatedOrder) {
+          throw new Error(
+            "No tienes permisos para guardar los datos de domicilio en este pedido",
+          );
+        }
 
         toast.success(
           `🛵 Domicilio ${createdOrder?.locator || locator} creado`,
@@ -802,6 +869,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         queryClient.invalidateQueries({
           queryKey: ["active-orders", user?.id, storeId],
         });
+        return true;
       } catch (e: unknown) {
         const err = e as { message?: string; status?: number };
         console.warn("Fallo al crear domicilio, analizando conexión:", err);
@@ -810,7 +878,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           err.message?.includes("Failed to fetch") ||
           err.status === 0;
 
-        if (isNetworkError) {
+        if (!createdOrderId && isNetworkError) {
           const queueItem: OfflineOrderQueueItem = {
             id: tempId,
             type: "delivery",
@@ -843,8 +911,22 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
             ["active-orders", user?.id, storeId],
             updateListOffline,
           );
+          return true;
         } else {
-          toast.error(`Error: ${err.message || "Error al crear domicilio"}`);
+          if (createdOrderId) {
+            toast.error(
+              `Pedido ${createdLocator || locator} creado, pero falló guardar datos de domicilio: ${err.message || "Error al actualizar"}`,
+            );
+          } else {
+            toast.error(`Error: ${err.message || "Error al crear domicilio"}`);
+          }
+          queryClient.invalidateQueries({
+            queryKey: ["orders", user?.id, storeId],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ["active-orders", user?.id, storeId],
+          });
+          return false;
         }
       }
     },
@@ -871,11 +953,17 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       );
       const grandTotal = itemsTotal + (Number(deliveryInfo?.fee) || 0);
 
-      const { error } = await supabase.rpc("update_order", {
-        p_order_id: orderId,
-        p_locator: locator,
-        p_items: items as unknown as Json,
-        p_notes: notes || null,
+      const { error } = await withTimeout(
+        supabase.rpc("update_order", {
+          p_order_id: orderId,
+          p_locator: locator,
+          p_items: items as unknown as Json,
+          p_notes: notes || null,
+        }),
+      ).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : "Error de conexión";
+        toast.error(`Error: ${msg}`);
+        throw err;
       });
       if (error) {
         toast.error(`Error: ${error.message}`);
@@ -895,16 +983,30 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         updatePayload.is_delivery = true;
       }
 
-      const { error: updateOrderError } = await supabase
-        .from("orders")
-        .update(updatePayload)
-        .eq("id", orderId);
+      const { data: updatedOrder, error: updateOrderError } = await withTimeout(
+        supabase
+          .from("orders")
+          .update(updatePayload)
+          .eq("id", orderId)
+          .select("id")
+          .maybeSingle(),
+      ).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : "Error de conexión";
+        toast.error(`Error al actualizar total del pedido: ${msg}`);
+        throw err;
+      });
 
       if (updateOrderError) {
         toast.error(
           `Error al actualizar total del pedido: ${updateOrderError.message}`,
         );
         throw updateOrderError;
+      }
+      if (!updatedOrder) {
+        const msg =
+          "No se pudo actualizar el pedido (verifica permisos de tu rol)";
+        toast.error(msg);
+        throw new Error(msg);
       }
 
       toast.success("Pedido actualizado");
@@ -926,12 +1028,12 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     ): Promise<boolean> => {
       const previousOrders = queryClient.getQueryData([
         "orders",
-        user?.id,
+        userId,
         storeId,
       ]);
       const previousActive = queryClient.getQueryData([
         "active-orders",
-        user?.id,
+        userId,
         storeId,
       ]);
 
@@ -942,33 +1044,47 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         return old.map((o) => (o.id === orderId ? { ...o, status } : o));
       };
 
-      queryClient.setQueryData(["active-orders", user?.id, storeId], updateFn);
-      queryClient.setQueryData(["orders", user?.id, storeId], updateFn);
+      queryClient.setQueryData(["active-orders", userId, storeId], updateFn);
+      queryClient.setQueryData(["orders", userId, storeId], updateFn);
 
-      let rpcRes = await supabase.rpc("update_order_status", {
-        p_order_id: orderId,
-        p_status: status as string,
-        p_reason: reason?.trim() || null,
-      });
+      try {
+        let rpcRes = await withTimeout(
+          supabase.rpc("update_order_status", {
+            p_order_id: orderId,
+            p_status: status as string,
+            p_reason: reason?.trim() || null,
+          }),
+        );
 
-      // Fallback si la versión en base de datos aún no tiene la firma con p_reason
-      if (
-        rpcRes.error &&
-        (rpcRes.error.message?.includes("p_reason") ||
-          rpcRes.error.code === "PGRST202")
-      ) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        rpcRes = await (supabase.rpc as any)("update_order_status", {
-          p_order_id: orderId,
-          p_status: status as string,
-        });
-      }
+        // Fallback si la versión en base de datos aún no tiene la firma con p_reason
+        if (
+          rpcRes.error &&
+          (rpcRes.error.message?.includes("p_reason") ||
+            rpcRes.error.code === "PGRST202")
+        ) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          rpcRes = await withTimeout((supabase.rpc as any)("update_order_status", {
+            p_order_id: orderId,
+            p_status: status as string,
+          }));
+        }
 
-      if (rpcRes.error) {
-        toast.error(`Error: ${rpcRes.error.message}`);
-        queryClient.setQueryData(["orders", user?.id, storeId], previousOrders);
+        if (rpcRes.error) {
+          toast.error(`Error: ${rpcRes.error.message}`);
+          queryClient.setQueryData(["orders", userId, storeId], previousOrders);
+          queryClient.setQueryData(
+            ["active-orders", userId, storeId],
+            previousActive,
+          );
+          return false;
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Error al actualizar estado";
+        toast.error(`Error: ${message}`);
+        queryClient.setQueryData(["orders", userId, storeId], previousOrders);
         queryClient.setQueryData(
-          ["active-orders", user?.id, storeId],
+          ["active-orders", userId, storeId],
           previousActive,
         );
         return false;
@@ -976,14 +1092,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
       toast.success(`Pedido: ${STATUS_LABELS[status]}`);
       queryClient.invalidateQueries({
-        queryKey: ["active-orders", user?.id, storeId],
+        queryKey: ["active-orders", userId, storeId],
       });
       queryClient.invalidateQueries({
-        queryKey: ["orders", user?.id, storeId],
+        queryKey: ["orders", userId, storeId],
       });
       return true;
     },
-    [queryClient, user?.id, storeId],
+    [queryClient, userId, storeId],
   );
 
   const dispatchOrder = useCallback(
@@ -1009,13 +1125,24 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       queryClient.setQueryData(["orders", user?.id, storeId], updateFn);
       queryClient.setQueryData(["active-orders", user?.id, storeId], updateFn);
 
-      const { error } = await supabase
-        .from("orders")
-        .update({ is_dispatched: true })
-        .eq("id", orderId);
+      try {
+        const { data: dispatchedOrder, error } = await withTimeout(
+          supabase
+            .from("orders")
+            .update({ is_dispatched: true })
+            .eq("id", orderId)
+            .select("id")
+            .maybeSingle(),
+        );
 
-      if (error) {
-        toast.error(`Error al despachar: ${error.message}`);
+        if (error) throw error;
+        if (!dispatchedOrder) {
+          throw new Error("No tienes permisos para despachar este domicilio");
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Error desconocido";
+        toast.error(`Error al despachar: ${message}`);
         queryClient.setQueryData(["orders", user?.id, storeId], previousOrders);
         queryClient.setQueryData(
           ["active-orders", user?.id, storeId],
@@ -1096,16 +1223,25 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         (breakdown?.tarjeta_debito || 0);
       const transferAmt = (breakdown?.nequi || 0) + (breakdown?.daviplata || 0);
 
-      const { error: paymentError } = await supabase.rpc("process_payment", {
-        p_order_id: orderId,
-        p_method: method,
-        p_amount_received: amountReceived,
-        p_amt_efectivo: breakdown?.efectivo || 0,
-        p_amt_tarjeta: cardAmt,
-        p_amt_nequi: transferAmt,
-      });
-      if (paymentError) {
-        toast.error(`Error de pago: ${paymentError.message}`);
+      try {
+        const { error: paymentError } = await withTimeout(
+          supabase.rpc("process_payment", {
+            p_order_id: orderId,
+            p_method: method,
+            p_amount_received: amountReceived,
+            p_amt_efectivo: breakdown?.efectivo || 0,
+            p_amt_tarjeta: cardAmt,
+            p_amt_nequi: transferAmt,
+          }),
+        );
+        if (paymentError) {
+          toast.error(`Error de pago: ${paymentError.message}`);
+          return false;
+        }
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Error de conexión al pagar";
+        toast.error(`Error de pago: ${message}`);
         return false;
       }
       if (targetStatus) {

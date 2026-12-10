@@ -469,7 +469,7 @@ export default function Domicilios() {
 
       const locator = `D${Math.floor(Math.random() * 900 + 100)}`;
 
-      await addDeliveryOrder(
+      const ok = await addDeliveryOrder(
         locator,
         items,
         {
@@ -480,6 +480,8 @@ export default function Domicilios() {
         },
         undefined,
       );
+
+      if (!ok) return;
 
       resetForm();
       setShowNewOrder(false);

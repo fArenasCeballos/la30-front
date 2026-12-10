@@ -74,6 +74,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           }
         }
+        localStorage.removeItem(STORAGE_USER_KEY);
         setUser(null);
         return;
       }
@@ -120,10 +121,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ─── Auth state listener ─────────────────────────────────
   useEffect(() => {
     let mounted = true;
+    let deferredLoadTimer: ReturnType<typeof setTimeout> | null = null;
 
     // Reset refs al montar (necesario para StrictMode que remonta)
     lastFetchedId.current = null;
     initialSessionHandled.current = false;
+
+    const clearCachedSession = () => {
+      lastFetchedId.current = null;
+      localStorage.removeItem(STORAGE_USER_KEY);
+      setUser(null);
+    };
 
     const loadProfile = async (userId: string) => {
       if (!mounted) return;
@@ -153,12 +161,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ])
       .then((res) => {
         if (!mounted) return;
-        const session = (res as { data?: { session?: { user?: { id?: string } } | null } })?.data?.session;
+        const typedRes = res as {
+          data?: { session?: { user?: { id?: string } } | null };
+          error?: unknown;
+          isTimeout?: boolean;
+        };
+        const session = typedRes?.data?.session;
         if (session?.user?.id) {
           initialSessionHandled.current = true;
           loadProfile(session.user.id);
         } else {
-          // Si no hay sesión o hubo timeout, pero ya hay un usuario guardado en caché offline, mantenerlo
+          // Si estamos online y Supabase confirmó que no hay sesión válida (sin timeout/error),
+          // limpiar la caché local para evitar operar como "anon" autenticado en UI.
+          if (navigator.onLine && !typedRes?.isTimeout && !typedRes?.error) {
+            clearCachedSession();
+          }
           setLoading(false);
         }
       })
@@ -178,8 +195,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const userId = session?.user?.id;
         if (userId) {
           initialSessionHandled.current = true;
-          loadProfile(userId);
+          if (deferredLoadTimer) clearTimeout(deferredLoadTimer);
+          deferredLoadTimer = setTimeout(() => {
+            if (mounted) void loadProfile(userId);
+          }, 0);
         } else {
+          if (navigator.onLine) {
+            clearCachedSession();
+          }
           setLoading(false);
         }
         return;
@@ -189,7 +212,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const userId = session?.user?.id;
         if (userId) {
           initialSessionHandled.current = true;
-          loadProfile(userId);
+          if (deferredLoadTimer) clearTimeout(deferredLoadTimer);
+          deferredLoadTimer = setTimeout(() => {
+            if (mounted) void loadProfile(userId);
+          }, 0);
         }
         return;
       }
@@ -206,6 +232,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       mounted = false;
+      if (deferredLoadTimer) clearTimeout(deferredLoadTimer);
       subscription.unsubscribe();
     };
   }, [fetchProfile]);

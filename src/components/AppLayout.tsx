@@ -215,12 +215,32 @@ export function AppLayout() {
     : getStoreTheme(activeStore);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      supabase.rpc("has_other_sessions").then(({ data }) => {
-        if (data) setHasOtherSessions(true);
-      });
+    if (loading || !isAuthenticated) {
+      setHasOtherSessions(false);
+      return;
     }
-  }, [isAuthenticated]);
+
+    let cancelled = false;
+
+    const checkOtherSessions = async () => {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token || cancelled) return;
+
+      const { data, error } = await supabase.rpc("has_other_sessions");
+      if (!cancelled && !error) {
+        setHasOtherSessions(Boolean(data));
+      }
+    };
+
+    void checkOtherSessions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, isAuthenticated]);
 
   useEffect(() => {
     const handleOnline = () => {

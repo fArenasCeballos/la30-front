@@ -593,6 +593,11 @@ export default function Kiosko() {
       }
     }
 
+    if (!editOrderId && !storeId && !user?.store_id) {
+      toast.error("Debes seleccionar una sede activa antes de crear el pedido");
+      return;
+    }
+
     setIsSending(true);
     try {
       const itemsForDb = cart.map((item) => ({
@@ -631,7 +636,7 @@ export default function Kiosko() {
         return;
       } else if (isDeliveryOrder) {
         const deliveryLocator = nextDeliveryLocator;
-        await addDeliveryOrder(
+        const ok = await addDeliveryOrder(
           deliveryLocator,
           itemsForDb,
           {
@@ -643,6 +648,7 @@ export default function Kiosko() {
           },
           orderNotes.trim() || undefined,
         );
+        if (!ok) return;
         setDeliveryName("");
         setDeliveryAddress("");
         setDeliveryPhone("");
@@ -650,7 +656,8 @@ export default function Kiosko() {
         setDriverId(undefined);
         navigate("/domicilios");
       } else {
-        await addOrder(locator, itemsForDb, orderNotes);
+        const ok = await addOrder(locator, itemsForDb, orderNotes);
+        if (!ok) return;
       }
       setCart([]);
       setLocator("");
@@ -665,6 +672,8 @@ export default function Kiosko() {
           setStep("locator");
         }
       }
+    } catch {
+      /* updateOrder ya muestra toast de error */
     } finally {
       setIsSending(false);
     }

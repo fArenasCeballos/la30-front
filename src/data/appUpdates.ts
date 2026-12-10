@@ -29,12 +29,56 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "10 de Diciembre, 2026",
+    isoDate: "2026-12-10",
+    title: "Blindaje de Sesiones, Permisos Caja y Domicilios",
+    subtitle:
+      "Corrección de permisos multi-sede para rol caja, prevención de llamadas anónimas en sesión y protección anti-bloqueos al crear pedidos.",
+    badgeText: `Domicilios & Seguridad v${pkg.version}`,
+    badgeType: "purple",
+    gradientTheme: "purple",
+    isMajor: false,
+    summary:
+      "Se resolvió el bloqueo al crear domicilios con usuarios de rol caja mediante nueva política RLS multi-sede, permisos explícitos en RPCs operativas de Supabase y protección en el frontend contra sesiones expiradas, timeouts y fallos silenciosos.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Permisos Multi-Sede y RLS para Rol Caja",
+        description:
+          "Nueva migración SQL con soporte para allowed_store_ids y acceso global en create_order, políticas UPDATE en orders para domicilios y permisos EXECUTE en las RPCs operativas.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Validación de Sesión Activa antes de RPCs",
+        description:
+          "AuthContext y AppLayout ahora limpian sesiones expiradas al estar en línea y validan el token activo antes de consultar has_other_sessions, eliminando errores 42501 anónimos.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Timeouts y Resguardo de Datos en Domicilios",
+        description:
+          "Las operaciones de pedidos incorporan timeout de 15 segundos, validación de filas actualizadas y conservación del carrito o formulario en Kiosko y Domicilios ante errores.",
+        category: "improvement",
+      },
+      {
+        title: "Estabilidad en Mapa y Zonas de Domicilio",
+        description:
+          "Restricción de la vinculación automática de delivery_zones solo a administradores y recálculo seguro del mapa Leaflet al abrir el selector.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.0.4",
+    version: "v3.0.4",
     date: "23 de Noviembre, 2026",
     isoDate: "2026-11-23",
     title: "Impuesto al Consumo (Impoconsumo 8%) en Facturas y Tirillas",
     subtitle:
       "Desglose tributario detallado en tirillas de venta y reimpresión con base gravable, impoconsumo tarifa A y totales fiscales.",
-    badgeText: `Facturación & Impuestos v${pkg.version}`,
+    badgeText: "Facturación & Impuestos v3.0.4",
     badgeType: "emerald",
     gradientTheme: "emerald",
     isMajor: false,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -45,7 +45,14 @@ function MapClickHandler({
 // Forces Leaflet to recalculate tile positions after the modal renders
 function MapResizeWatcher() {
   const map = useMapEvents({});
-  map.invalidateSize();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [map]);
+
   return null;
 }
 
