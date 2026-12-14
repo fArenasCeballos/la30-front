@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
@@ -205,24 +206,48 @@ export function saveOfflineQueue(queue: OfflineOrderQueueItem[]) {
 }
 
 export function OrderProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { activeStore } = useStore();
   const queryClient = useQueryClient();
   const storeId = activeStore?.id;
   const storeName = activeStore?.name;
   const storeCompanyId = activeStore?.company_id;
   const userId = user?.id;
+  const storeIdRef = useRef(storeId);
 
   useEffect(() => {
-    if (!user || user.role !== "admin") return;
+    storeIdRef.current = storeId;
+  }, [storeId]);
+
+  useEffect(() => {
+    if (authLoading || !user || user.role !== "admin") return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
     const CLEANUP_KEY = "la30-last-cleanup";
     const today = new Date().toDateString();
     if (localStorage.getItem(CLEANUP_KEY) === today) return;
-    supabase.rpc("cleanup_old_records").then(
-      () => localStorage.setItem(CLEANUP_KEY, today),
-      (err) => console.warn(err),
-    );
-  }, [user]);
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (cancelled || !session?.access_token) return;
+
+        const { error } = await supabase.rpc("cleanup_old_records");
+        if (!cancelled && !error) {
+          localStorage.setItem(CLEANUP_KEY, today);
+        }
+      } catch {
+        // Silencioso en errores transitorios para no ensuciar la consola
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, user]);
 
   // Query global (historial del día para Dashboard/Reportería)
   const {
@@ -260,7 +285,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       }
     },
     staleTime: 1000 * 60,
-    enabled: !!user?.id,
+    enabled: !authLoading && !!user?.id,
   });
 
   // Query quirúrgica para Cocina/Caja (solo pedidos activos del turno actual)
@@ -301,93 +326,103 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       }
     },
     staleTime: 1000 * 30,
-    enabled: !!user?.id,
+    enabled: !authLoading && !!user?.id,
   });
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (authLoading || !user?.id) return;
     let debounceTimeout: ReturnType<typeof setTimeout> | null = null;
+    let ordersChannel: ReturnType<typeof supabase.channel> | null = null;
 
-    const ordersChannel = supabase
-      .channel("orders-realtime-speed")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "orders" },
-        (payload) => {
-          try {
-            // Ignorar eventos de órdenes pertenecientes a otra sede / empresa
-            const payloadStoreId =
-              (payload.new as { store_id?: string })?.store_id ||
-              (payload.old as { store_id?: string })?.store_id;
-            if (storeId && payloadStoreId && payloadStoreId !== storeId) {
-              return;
-            }
+    const connectTimer = setTimeout(() => {
+      ordersChannel = supabase
+        .channel("orders-realtime-speed")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "orders" },
+          (payload) => {
+            try {
+              const currentStoreId = storeIdRef.current;
+              // Ignorar eventos de órdenes pertenecientes a otra sede / empresa
+              const payloadStoreId =
+                (payload.new as { store_id?: string })?.store_id ||
+                (payload.old as { store_id?: string })?.store_id;
+              if (currentStoreId && payloadStoreId && payloadStoreId !== currentStoreId) {
+                return;
+              }
 
-            if (payload.eventType === "UPDATE") {
-              const updateFn = (old: Order[] | undefined) => {
-                if (!old) return old;
-                return old.map((o) =>
-                  o.id === payload.new.id ? { ...o, ...payload.new } : o,
-                );
-              };
-              queryClient.setQueryData(["orders", user.id, storeId], updateFn);
-              queryClient.setQueryData(
-                ["active-orders", user.id, storeId],
-                (old: Order[] | undefined) => {
+              if (payload.eventType === "UPDATE") {
+                const updateFn = (old: Order[] | undefined) => {
                   if (!old) return old;
-                  if (
-                    ["entregado", "cancelado"].includes(
-                      payload.new.status as string,
-                    )
-                  ) {
-                    return old.filter((o) => o.id !== payload.new.id);
-                  }
                   return old.map((o) =>
                     o.id === payload.new.id ? { ...o, ...payload.new } : o,
                   );
-                },
-              );
-            } else {
+                };
+                queryClient.setQueryData(["orders", user.id, currentStoreId], updateFn);
+                queryClient.setQueryData(
+                  ["active-orders", user.id, currentStoreId],
+                  (old: Order[] | undefined) => {
+                    if (!old) return old;
+                    if (
+                      ["entregado", "cancelado"].includes(
+                        payload.new.status as string,
+                      )
+                    ) {
+                      return old.filter((o) => o.id !== payload.new.id);
+                    }
+                    return old.map((o) =>
+                      o.id === payload.new.id ? { ...o, ...payload.new } : o,
+                    );
+                  },
+                );
+              } else {
+                if (debounceTimeout) clearTimeout(debounceTimeout);
+                debounceTimeout = setTimeout(() => {
+                  const latestStoreId = storeIdRef.current;
+                  queryClient.invalidateQueries({
+                    queryKey: ["orders", user.id, latestStoreId],
+                  });
+                  queryClient.invalidateQueries({
+                    queryKey: ["active-orders", user.id, latestStoreId],
+                  });
+                }, 300);
+              }
+            } catch (err) {
+              console.error("Error handling realtime order:", err);
+            }
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "order_items" },
+          () => {
+            try {
               if (debounceTimeout) clearTimeout(debounceTimeout);
               debounceTimeout = setTimeout(() => {
+                const latestStoreId = storeIdRef.current;
                 queryClient.invalidateQueries({
-                  queryKey: ["orders", user.id, storeId],
+                  queryKey: ["orders", user.id, latestStoreId],
                 });
                 queryClient.invalidateQueries({
-                  queryKey: ["active-orders", user.id, storeId],
+                  queryKey: ["active-orders", user.id, latestStoreId],
                 });
               }, 300);
+            } catch (err) {
+              console.error("Error handling realtime order item:", err);
             }
-          } catch (err) {
-            console.error("Error handling realtime order:", err);
-          }
-        },
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "order_items" },
-        () => {
-          try {
-            if (debounceTimeout) clearTimeout(debounceTimeout);
-            debounceTimeout = setTimeout(() => {
-              queryClient.invalidateQueries({
-                queryKey: ["orders", user.id, storeId],
-              });
-              queryClient.invalidateQueries({
-                queryKey: ["active-orders", user.id, storeId],
-              });
-            }, 300);
-          } catch (err) {
-            console.error("Error handling realtime order item:", err);
-          }
-        },
-      )
-      .subscribe();
+          },
+        )
+        .subscribe();
+    }, 150);
+
     return () => {
+      clearTimeout(connectTimer);
       if (debounceTimeout) clearTimeout(debounceTimeout);
-      supabase.removeChannel(ordersChannel);
+      if (ordersChannel) {
+        void supabase.removeChannel(ordersChannel);
+      }
     };
-  }, [queryClient, user?.id, storeId]);
+  }, [queryClient, user?.id, authLoading]);
 
   // Sincronización de pedidos guardados sin conexión
   const syncOfflineQueue = useCallback(async () => {

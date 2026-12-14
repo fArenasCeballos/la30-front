@@ -104,7 +104,7 @@ export function isNotificationForStore(
 }
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { activeStore } = useStore();
   const { activeCompany } = useCompany();
   const queryClient = useQueryClient();
@@ -139,7 +139,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       if (error) throw error;
       return (data || []) as Notification[];
     },
-    enabled: !!user?.id,
+    enabled: !authLoading && !!user?.id,
     staleTime: 1000 * 60, // 1 minuto de caché para notificaciones
   });
 
@@ -150,60 +150,66 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
 
   useEffect(() => {
-    if (!user?.id) return;
-    
-    const notifChannel = supabase
-      .channel(`notifications-${user.id}`)
-      .on(
-        "postgres_changes",
-        { 
-          event: "INSERT", 
-          schema: "public", 
-          table: "notifications",
-          filter: `user_id=eq.${user.id}` 
-        },
-        (payload) => {
-          try {
-            const newNotif = payload.new as Notification;
-            if (!newNotif || !newNotif.id) return;
-            const currentCompany = activeCompanyRef.current;
-            
-            // ── FILTRADO ESTRICTO DE NOTIFICACIONES Y SONIDOS POR EMPRESA ──
-            if (currentCompany) {
-              if (currentCompany.slug === "la30") {
-                // En La 30: rechazar si pertenece explícitamente a otra empresa (ej. Mirá Ve)
-                if (newNotif.company_id && newNotif.company_id !== currentCompany.id) {
-                  return;
-                }
-              } else {
-                // En Mirá Ve: rechazar OBLIGATORIAMENTE si no trae company_id o pertenece a La 30
-                if (!newNotif.company_id || newNotif.company_id !== currentCompany.id) {
-                  return; // SILENCIO TOTAL: ni se agrega a la lista, ni suena el timbre
+    if (authLoading || !user?.id) return;
+
+    let notifChannel: ReturnType<typeof supabase.channel> | null = null;
+    const connectTimer = setTimeout(() => {
+      notifChannel = supabase
+        .channel(`notifications-${user.id}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "notifications",
+            filter: `user_id=eq.${user.id}`,
+          },
+          (payload) => {
+            try {
+              const newNotif = payload.new as Notification;
+              if (!newNotif || !newNotif.id) return;
+              const currentCompany = activeCompanyRef.current;
+
+              // ── FILTRADO ESTRICTO DE NOTIFICACIONES Y SONIDOS POR EMPRESA ──
+              if (currentCompany) {
+                if (currentCompany.slug === "la30") {
+                  // En La 30: rechazar si pertenece explícitamente a otra empresa (ej. Mirá Ve)
+                  if (newNotif.company_id && newNotif.company_id !== currentCompany.id) {
+                    return;
+                  }
+                } else {
+                  // En Mirá Ve: rechazar OBLIGATORIAMENTE si no trae company_id o pertenece a La 30
+                  if (!newNotif.company_id || newNotif.company_id !== currentCompany.id) {
+                    return; // SILENCIO TOTAL: ni se agrega a la lista, ni suena el timbre
+                  }
                 }
               }
-            }
 
-            queryClient.setQueryData(['notifications', user.id, currentCompany?.id], (old: Notification[] | undefined) => {
-              const list = old || [];
-              // Prevent duplicates
-              if (list.some(n => n.id === newNotif.id)) return list;
-              return [newNotif, ...list].slice(0, 50);
-            });
+              queryClient.setQueryData(['notifications', user.id, currentCompany?.id], (old: Notification[] | undefined) => {
+                const list = old || [];
+                // Prevent duplicates
+                if (list.some(n => n.id === newNotif.id)) return list;
+                return [newNotif, ...list].slice(0, 50);
+              });
 
-            if (isNotificationForStore(newNotif, activeStoreRef.current?.slug)) {
-              playNotificationSound();
+              if (isNotificationForStore(newNotif, activeStoreRef.current?.slug)) {
+                playNotificationSound();
+              }
+            } catch (err) {
+              console.error("Error handling realtime notification:", err);
             }
-          } catch (err) {
-            console.error("Error handling realtime notification:", err);
           }
-        }
-      )
-      .subscribe();
+        )
+        .subscribe();
+    }, 150);
 
     return () => {
-      supabase.removeChannel(notifChannel);
+      clearTimeout(connectTimer);
+      if (notifChannel) {
+        void supabase.removeChannel(notifChannel);
+      }
     };
-  }, [queryClient, user?.id]);
+  }, [queryClient, user?.id, authLoading]);
 
   const unreadCount = React.useMemo(() => 
     notifications.filter((n) => !n.read).length, 

@@ -28,17 +28,50 @@ export interface AuthContextType {
 }
 
 const STORAGE_USER_KEY = "la30_cached_user";
+const AUTH_STORAGE_KEY = "la30-auth";
+
+function readCachedUser(): User | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_USER_KEY);
+    return raw ? (JSON.parse(raw) as User) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearLocalAuthCaches(clearSupabaseToken = false) {
+  localStorage.removeItem("la30_active_store");
+  localStorage.removeItem("la30_active_store_data");
+  localStorage.removeItem("la30_active_company");
+  localStorage.removeItem("la30_active_company_data");
+  localStorage.removeItem(STORAGE_USER_KEY);
+  if (clearSupabaseToken) {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  }
+}
+
+function isNetworkLikeError(err: unknown): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  const msg =
+    typeof err === "object" && err !== null && "message" in err
+      ? String((err as { message?: unknown }).message ?? "")
+      : String(err ?? "");
+  return (
+    msg.includes("Failed to fetch") ||
+    msg.includes("NetworkError") ||
+    msg.includes("Load failed")
+  );
+}
 
 export const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_USER_KEY);
-      return raw ? (JSON.parse(raw) as User) : null;
-    } catch {
-      return null;
+    // En modo offline se restaura la caché; online esperamos verificación real de sesión
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      return readCachedUser();
     }
+    return null;
   });
   const [loading, setLoading] = useState(true);
 
@@ -87,13 +120,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (data.is_active === false) {
         toast.error("Cuenta inactiva. Comunícate con administración.");
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
+        clearLocalAuthCaches(true);
         setUser(null);
-        localStorage.removeItem(STORAGE_USER_KEY);
         return;
       }
 
-      setUser(data);
+      setUser((prev) =>
+        prev && JSON.stringify(prev) === JSON.stringify(data) ? prev : data,
+      );
       localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(data));
     } catch (err: unknown) {
       console.error("Profile fetch exception:", err);
@@ -127,9 +162,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     lastFetchedId.current = null;
     initialSessionHandled.current = false;
 
-    const clearCachedSession = () => {
+    const clearCachedSession = (clearToken = false) => {
       lastFetchedId.current = null;
-      localStorage.removeItem(STORAGE_USER_KEY);
+      clearLocalAuthCaches(clearToken);
       setUser(null);
     };
 
@@ -147,6 +182,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    // Si el dispositivo está offline, restaurar usuario en caché sin esperar timeouts de red
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      const cached = readCachedUser();
+      if (cached) setUser(cached);
+      setLoading(false);
+      return () => {
+        mounted = false;
+      };
+    }
+
     // 1. Restaurar sesión del storage con timeout de seguridad (5s)
     const sessionTimeout = new Promise<{ data: { session: null }; isTimeout: boolean }>((resolve) =>
       setTimeout(() => resolve({ data: { session: null }, isTimeout: true }), 5000),
@@ -154,7 +199,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     Promise.race([
       supabase.auth.getSession().catch((err) => {
-        console.error("Session restore error:", err);
         return { data: { session: null }, error: err };
       }),
       sessionTimeout,
@@ -170,17 +214,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (session?.user?.id) {
           initialSessionHandled.current = true;
           loadProfile(session.user.id);
+        } else if (typedRes?.isTimeout || isNetworkLikeError(typedRes?.error)) {
+          const cached = readCachedUser();
+          if (cached) setUser(cached);
+          setLoading(false);
         } else {
-          // Si estamos online y Supabase confirmó que no hay sesión válida (sin timeout/error),
-          // limpiar la caché local para evitar operar como "anon" autenticado en UI.
-          if (navigator.onLine && !typedRes?.isTimeout && !typedRes?.error) {
-            clearCachedSession();
+          // Sesión ausente o refresh token inválido/expirado: purgar estado corrupto localmente
+          clearCachedSession(true);
+          if (typedRes?.error) {
+            void supabase.auth.signOut({ scope: "local" }).catch(() => {});
           }
           setLoading(false);
         }
       })
       .catch((err) => {
-        console.error("Session restore error:", err);
+        if (isNetworkLikeError(err)) {
+          const cached = readCachedUser();
+          if (mounted && cached) setUser(cached);
+        } else if (mounted) {
+          clearCachedSession(true);
+        }
         if (mounted) setLoading(false);
       });
 
@@ -201,7 +254,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }, 0);
         } else {
           if (navigator.onLine) {
-            clearCachedSession();
+            clearCachedSession(true);
           }
           setLoading(false);
         }
@@ -212,6 +265,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const userId = session?.user?.id;
         if (userId) {
           initialSessionHandled.current = true;
+          if (lastFetchedId.current === userId) {
+            setLoading(false);
+            return;
+          }
           if (deferredLoadTimer) clearTimeout(deferredLoadTimer);
           deferredLoadTimer = setTimeout(() => {
             if (mounted) void loadProfile(userId);
@@ -221,11 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (event === "SIGNED_OUT") {
-        lastFetchedId.current = null;
-        localStorage.removeItem("la30_active_store");
-        localStorage.removeItem("la30_active_company");
-        localStorage.removeItem(STORAGE_USER_KEY);
-        setUser(null);
+        clearCachedSession(true);
         setLoading(false);
       }
     });
@@ -240,7 +293,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // ─── Logout ───────────────────────────────────────────────
   const logout = useCallback(async () => {
     try {
-      const signOutPromise = supabase.auth.signOut();
+      // Cerrar solo la sesión local para no invalidar el refresh token de otras pestañas o dispositivos
+      const signOutPromise = supabase.auth.signOut({ scope: "local" });
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("TIMEOUT")), 2000),
       );
@@ -248,9 +302,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Siempre limpiamos aunque falle signOut
     } finally {
-      localStorage.removeItem("la30_active_store");
-      localStorage.removeItem("la30_active_company");
-      localStorage.removeItem(STORAGE_USER_KEY);
+      clearLocalAuthCaches(true);
       setUser(null);
     }
   }, []);
@@ -277,43 +329,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Siempre limpiamos aunque falle signOut
     } finally {
-      localStorage.removeItem("la30_active_store");
-      localStorage.removeItem("la30_active_company");
-      localStorage.removeItem(STORAGE_USER_KEY);
+      clearLocalAuthCaches(true);
       setUser(null);
     }
   }, [user]);
 
   // ─── Realtime Global Logout Listener ────────────────────────
   useEffect(() => {
-    if (!user) return;
+    if (loading || !user?.id) return;
 
-    const channel = supabase.channel(`user-${user.id}`);
-
-    channel
-      .on("broadcast", { event: "global-logout" }, () => {
-        toast.info("Sesión cerrada desde otro dispositivo");
-        logout();
-      })
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const connectTimer = setTimeout(() => {
+      channel = supabase.channel(`user-${user.id}`);
+      channel
+        .on("broadcast", { event: "global-logout" }, () => {
+          toast.info("Sesión cerrada desde otro dispositivo");
+          void logout();
+        })
+        .subscribe();
+    }, 150);
 
     return () => {
-      supabase.removeChannel(channel);
+      clearTimeout(connectTimer);
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
-  }, [user, logout]);
+  }, [loading, user?.id, logout]);
 
   // ─── Auto-logout por inactividad (1 hora) ─────────────────
   useEffect(() => {
-    if (!user) return; // Solo rastrear cuando hay sesión activa
+    if (loading || !user) return; // Solo rastrear cuando hay sesión activa validada
 
     let timer: ReturnType<typeof setTimeout>;
+    let lastActivityAt = Date.now();
+
+    const triggerInactivityLogout = () => {
+      toast.info("Sesión cerrada por inactividad");
+      void logout();
+    };
 
     const resetTimer = () => {
+      lastActivityAt = Date.now();
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        toast.info("Sesión cerrada por inactividad");
-        logout();
-      }, INACTIVITY_TIMEOUT_MS);
+      timer = setTimeout(triggerInactivityLogout, INACTIVITY_TIMEOUT_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        if (Date.now() - lastActivityAt >= INACTIVITY_TIMEOUT_MS) {
+          clearTimeout(timer);
+          triggerInactivityLogout();
+        }
+      }
     };
 
     const ACTIVITY_EVENTS: (keyof WindowEventMap)[] = [
@@ -328,18 +396,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Iniciar timer
     resetTimer();
 
-    // Escuchar actividad del usuario
+    // Escuchar actividad del usuario y retorno a la pestaña tras suspensión
     ACTIVITY_EVENTS.forEach((evt) =>
       window.addEventListener(evt, resetTimer, { passive: true }),
     );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       clearTimeout(timer);
       ACTIVITY_EVENTS.forEach((evt) =>
         window.removeEventListener(evt, resetTimer),
       );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [user, logout]);
+  }, [loading, user, logout]);
 
   // ─── Login ────────────────────────────────────────────────
   const login = useCallback(

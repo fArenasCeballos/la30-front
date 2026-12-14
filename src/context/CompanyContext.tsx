@@ -54,20 +54,42 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     async function initializeCompanies() {
+      if (authLoading) {
+        return;
+      }
+
       if (!user) {
-        if (!authLoading) {
-          setCompanies([]);
-          setActiveCompanyState(null);
-          setLoading(false);
+        setCompanies([]);
+        setActiveCompanyState(null);
+        setLoading(false);
+        return;
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        if (activeCompanyRef.current) {
+          setCompanies([activeCompanyRef.current]);
         }
+        setLoading(false);
         return;
       }
 
       setLoading(true);
       try {
-        // Timeout de seguridad de 5s para no bloquear si hay corte o congelamiento de red
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (isCancelled) return;
+        if (!session?.access_token) {
+          setCompanies([]);
+          setActiveCompanyState(null);
+          setLoading(false);
+          return;
+        }
+
+        // Timeout de seguridad de 10s para no bloquear si hay corte o congelamiento de red
         const timeoutPromise = new Promise<{ isTimeout: true }>((resolve) =>
-          setTimeout(() => resolve({ isTimeout: true }), 5000),
+          setTimeout(() => resolve({ isTimeout: true }), 10000),
         );
 
         const fetchPromise = supabase.rpc("get_user_companies");

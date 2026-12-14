@@ -40,12 +40,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     async function initializeStores() {
+      if (authLoading || companyLoading) {
+        return;
+      }
+
       if (!user) {
-        if (!authLoading) {
-          setStores([]);
-          setActiveStoreState(null);
-          setLoading(false);
-        }
+        setStores([]);
+        setActiveStoreState(null);
+        setLoading(false);
         return;
       }
 
@@ -53,22 +55,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!activeCompany) {
         setStores([]);
         setActiveStoreState(null);
-        if (!companyLoading) {
-          setLoading(false);
-        }
+        setLoading(false);
+        return;
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setLoading(false);
         return;
       }
 
       setLoading(true);
       try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (isCancelled) return;
+        if (!session?.access_token) {
+          setStores([]);
+          setActiveStoreState(null);
+          setLoading(false);
+          return;
+        }
+
         const query = supabase
           .from("stores")
           .select("*")
           .order("created_at", { ascending: true });
 
-        // Timeout de seguridad de 5s para no bloquear en red lenta
+        // Timeout de seguridad de 10s para no bloquear en red lenta
         const timeoutPromise = new Promise<{ isTimeout: true }>((resolve) =>
-          setTimeout(() => resolve({ isTimeout: true }), 5000),
+          setTimeout(() => resolve({ isTimeout: true }), 10000),
         );
 
         const result = await Promise.race([query, timeoutPromise]);
