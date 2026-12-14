@@ -29,12 +29,57 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "14 de Diciembre, 2026",
+    isoDate: "2026-12-14",
+    title: "Horarios de la App Móvil, Blindaje Wompi y Estabilidad de Sesión",
+    subtitle:
+      "Configuración en vivo de horarios de la app desde Administración, verificación blindada de pagos Wompi y sesiones estables sin desconexiones.",
+    badgeText: `Horarios & Pagos v${pkg.version}`,
+    badgeType: "emerald",
+    gradientTheme: "emerald",
+    isMajor: true,
+    summary:
+      "Se incorporó el nuevo submódulo de Horarios App para controlar en tiempo real cuándo puede recibir pedidos la app móvil (con aviso vintage y vista de solo lectura del menú fuera de horario, sin afectar el POS), junto al blindaje completo de la pasarela Wompi y mejoras profundas de autenticación y Realtime.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Configuración Dinámica de Horarios App Móvil",
+        description:
+          "Nueva gestión semanal en Administración → Configuración de la App Móvil → Horarios App con horarios por día (incluyendo cierre a medianoche o madrugada), presets rápidos, vista previa en hora oficial de Colombia y bloqueo de pedidos fuera de horario en la30-app sin restringir las ventas en el POS.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Blindaje Integral de Pagos Wompi y Pedidos Prepagados",
+        description:
+          "Nueva Edge Function verify-wompi-payment, webhook endurecido con verificación criptográfica e idempotencia, callback web dedicado y distinción exacta en Caja y tirillas (isPrepaidOrder) entre órdenes pagadas con Wompi y ventas directas del mostrador.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Sesiones Seguras, Auto-Limpieza de Tokens y Realtime Estable",
+        description:
+          "Cierre de sesión local por dispositivo sin invalidar otras pestañas, validación de sesión activa antes de RPCs o canales WebSocket y eliminación de errores de refresh token inválido, 401 anónimos y timeouts al consultar sedes.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Compatibilidad PWA y Pruebas Unitarias Horarias",
+        description:
+          "Adición de etiqueta estándar mobile-web-app-capable para PWA, limpieza de importaciones en Caja y suite de pruebas unitarias para evaluar rangos nocturnos y de medianoche en zona America/Bogota.",
+        category: "improvement",
+      },
+    ],
+  },
+  {
+    id: "update-v3.0.5",
+    version: "v3.0.5",
     date: "10 de Diciembre, 2026",
     isoDate: "2026-12-10",
     title: "Blindaje de Sesiones, Permisos Caja y Domicilios",
     subtitle:
       "Corrección de permisos multi-sede para rol caja, prevención de llamadas anónimas en sesión y protección anti-bloqueos al crear pedidos.",
-    badgeText: `Domicilios & Seguridad v${pkg.version}`,
+    badgeText: "Domicilios & Seguridad v3.0.5",
     badgeType: "purple",
     gradientTheme: "purple",
     isMajor: false,
