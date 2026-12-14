@@ -23,6 +23,8 @@ export default defineConfig({
       ],
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        globIgnores: ["**/wompi-callback.html"],
+        navigateFallbackDenylist: [/^\/wompi-callback\.html/],
         runtimeCaching: [
           {
             urlPattern:

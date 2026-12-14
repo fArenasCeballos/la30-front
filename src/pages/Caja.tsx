@@ -45,7 +45,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { shouldGenerateInvoice } from "@/lib/siigoService";
 import { SiigoInvoiceModal } from "@/components/SiigoInvoiceModal";
 import { deductStockFromOrder } from "@/lib/inventoryService";
-import { isAppOrder, isPrepaidOrder } from "@/lib/orderUtils";
+import { isPrepaidOrder } from "@/lib/orderUtils";
 
 interface ReceiptState {
   order: Order;
@@ -544,8 +544,7 @@ export default function Caja() {
                 </div>
               ) : (
                 pendientes.map((order) => {
-                  const isAppPrepaid =
-                    isAppOrder(order) || isPrepaidOrder(order);
+                  const isAppPrepaid = isPrepaidOrder(order);
 
                   return (
                     <OrderCard

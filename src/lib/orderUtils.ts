@@ -21,7 +21,7 @@ export function isAppOrder(order: Order | null | undefined): boolean {
 export function isPrepaidOrder(order: Order | null | undefined): boolean {
   if (!order) return false;
   if (order.is_prepaid === true) return true;
-  if (isAppOrder(order)) return true;
+  if (order.is_prepaid === false) return false;
   if (
     order.payments?.some((p) =>
       ["wompi", "online", "tarjeta_wompi", "nequi_wompi"].includes(

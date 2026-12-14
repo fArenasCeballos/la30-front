@@ -324,8 +324,7 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
         breakdownDetails += `<div class="row"><span class="bold">Nequi:</span><span class="bold">${formatPrice(b.nequi)}</span></div>`;
     } else if (
       paymentMethod === "wompi" ||
-      order.is_prepaid ||
-      order.order_source === "app"
+      order.is_prepaid === true
     ) {
       breakdownDetails = `<div class="center bold" style="font-size:12px;margin:3px 0;">*** PAGADO ONLINE (WOMPI) ***</div><div class="center bold" style="font-size:11px;">NO COBRAR AL CLIENTE</div>`;
     } else {
@@ -352,7 +351,7 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       </div>
       <div class="divider"></div>
     `;
-  } else if (order.is_prepaid || order.order_source === "app") {
+  } else if (order.is_prepaid === true) {
     paymentSection = `
       <div class="center bold" style="font-size:12px;padding:3px 0;margin:3px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;">
         *** YA PAGADO EN LÍNEA (WOMPI) ***<br/>
@@ -389,14 +388,14 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       ${order.delivery_address ? `<div class="row"><span class="bold">Dirección:</span><span class="bold">${order.delivery_address.toUpperCase()}</span></div>` : ""}
       ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
       ${driverFirstName ? `<div class="row"><span class="bold">Domiciliario:</span><span class="bold">${driverFirstName.toUpperCase()}</span></div>` : ""}
-      ${order.is_prepaid || order.order_source === "app" ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
+      ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
     `;
   } else if (isAppPickup) {
     deliveryInfo = `
       <div class="row"><span class="bold">Modalidad:</span><span class="bold">RECOGER EN TIENDA</span></div>
       <div class="row"><span class="bold">Cliente:</span><span class="bold">${(order.delivery_name ?? "Cliente").toUpperCase()}</span></div>
       ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
-      <div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">100% PAGADO EN LÍNEA (WOMPI)</span></div>
+      ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">100% PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
     `;
   }
 
