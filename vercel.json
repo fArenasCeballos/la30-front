@@ -13,7 +13,7 @@
       ]
     },
     {
-      "source": "/wompi-callback.html",
+      "source": "/(wompi-callback|privacy|delete-account).html",
       "headers": [
         {
           "key": "Cache-Control",
@@ -36,6 +36,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/((?!assets/|wompi-callback\\.html).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|wompi-callback\\.html|privacy\\.html|delete-account\\.html).*)", "destination": "/index.html" }
   ]
 }

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <title>Eliminación de Cuenta y Datos — La 30</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #F7EFE5;
+      color: #1A1816;
+      padding: 24px 16px 48px;
+      line-height: 1.55;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #FFFDF8;
+      border: 1.5px solid #DFCBB7;
+      border-radius: 22px;
+      padding: 32px 26px;
+      box-shadow: 0 10px 30px rgba(42, 24, 14, 0.08);
+    }
+    .badge {
+      display: inline-block;
+      background: #FEF2F2;
+      color: #850A14;
+      border: 1px solid #FECACA;
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0 0 8px 0;
+      font-size: 27px;
+      font-weight: 900;
+      color: #850A14;
+      font-family: Georgia, serif;
+      line-height: 1.2;
+    }
+    .sub {
+      margin: 0 0 20px 0;
+      font-size: 14.5px;
+      color: #5C4A3E;
+    }
+    .app-meta {
+      background: #F7EFE5;
+      border: 1px solid #E4D7C8;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      margin-bottom: 22px;
+    }
+    h2 {
+      margin: 24px 0 10px;
+      font-size: 18px;
+      font-weight: 800;
+      color: #850A14;
+      font-family: Georgia, serif;
+      border-bottom: 1px solid #EADCC9;
+      padding-bottom: 6px;
+    }
+    .steps-card {
+      background: #F4EDE2;
+      border: 1px solid #D8C9B8;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .steps-card h3 {
+      margin: 0 0 8px 0;
+      font-size: 15px;
+      color: #1A1816;
+    }
+    ol, ul {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    li {
+      font-size: 14px;
+      color: #3F3934;
+      margin-bottom: 6px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 12px;
+    }
+    .data-box {
+      border-radius: 14px;
+      padding: 15px 16px;
+      border: 1px solid #E4D7C8;
+      background: #FAF4ED;
+    }
+    .data-box.deleted {
+      border-color: #FECACA;
+      background: #FEF2F2;
+    }
+    .data-box h3 {
+      margin: 0 0 8px 0;
+      font-size: 14.5px;
+      color: #850A14;
+    }
+    .form-card {
+      margin-top: 16px;
+      background: #FFFFFF;
+      border: 1.5px solid #D8C9B8;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #3F3934;
+      margin-bottom: 5px;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #D8C9B8;
+      font-size: 14px;
+      font-family: inherit;
+      margin-bottom: 12px;
+      background: #FFFDF8;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .btn {
+      flex: 1;
+      min-width: 210px;
+      display: inline-block;
+      text-align: center;
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 14px;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+    }
+    .btn-primary {
+      background: #850A14;
+      color: #FFFFFF;
+    }
+    .btn-whatsapp {
+      background: #15803D;
+      color: #FFFFFF;
+    }
+    .note {
+      font-size: 12.5px;
+      color: #726A62;
+      margin-top: 10px;
+    }
+    .footer {
+      margin-top: 26px;
+      padding-top: 14px;
+      border-top: 1px solid #EADCC9;
+      text-align: center;
+      font-size: 12.5px;
+      color: #726A62;
+    }
+    .footer a { color: #850A14; font-weight: 700; }
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; }
+      .container { padding: 22px 18px; }
+      h1 { font-size: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="badge">Privacidad y Control de Cuenta • La 30</div>
+    <h1>Eliminación de Cuenta y Datos Personales</h1>
+    <p class="sub">
+      Página oficial para gestionar o solicitar la eliminación permanente de tu cuenta y datos personales asociados a la aplicación móvil <strong>La 30</strong>.
+    </p>
+
+    <div class="app-meta">
+      <div><strong>Nombre de la app en Google Play / App Store:</strong> La 30 (La 30 Perros y Hamburguesas)</div>
+      <div><strong>Desarrollador / Responsable:</strong> La 30 Perros y Hamburguesas — Pereira, Colombia</div>
+      <div><strong>Identificador de paquete:</strong> <code>com.la30perrosyhamburguesas.app</code></div>
+    </div>
+
+    <h2>1. Cómo eliminar tu cuenta (paso a paso)</h2>
+
+    <div class="steps-card">
+      <h3>Opción A: Eliminación inmediata desde la app La 30 (recomendada)</h3>
+      <ol>
+        <li>Abre la aplicación <strong>La 30</strong> en tu celular e inicia sesión con tu cuenta.</li>
+        <li>Toca la pestaña <strong>Perfil</strong> en la barra inferior.</li>
+        <li>Selecciona <strong>"Eliminar Cuenta"</strong> (o <em>"Eliminar mi cuenta y datos personales"</em>).</li>
+        <li>Confirma la eliminación definitiva. Tu cuenta de acceso y datos personales se eliminan de inmediato de nuestros sistemas.</li>
+      </ol>
+    </div>
+
+    <div class="steps-card">
+      <h3>Opción B: Solicitud vía web (si ya desinstalaste la app)</h3>
+      <ol>
+        <li>Completa el formulario de abajo con el <strong>correo electrónico</strong> y/o <strong>celular</strong> registrado en tu cuenta de <strong>La 30</strong>.</li>
+        <li>Envía la solicitud por correo electrónico oficial (<a href="mailto:contacto@la30perrosyhamburguesas.com">contacto@la30perrosyhamburguesas.com</a>) o por nuestra línea oficial de WhatsApp (<strong>+57 310 808 5484</strong>).</li>
+        <li>Verificaremos la titularidad de la cuenta y completaremos la eliminación definitiva en un plazo máximo de <strong>5 días hábiles</strong> (enviando confirmación al titular).</li>
+      </ol>
+    </div>
+
+    <h2>2. Qué datos se eliminan y qué datos se conservan</h2>
+    <div class="grid">
+      <div class="data-box deleted">
+        <h3>Datos que se eliminan permanentemente</h3>
+        <ul>
+          <li><strong>Cuenta de autenticación:</strong> credenciales de acceso y usuario en el sistema de autenticación (<code>auth.users</code>).</li>
+          <li><strong>Perfil del cliente:</strong> nombre, apellidos, correo electrónico, número de celular y avatar (<code>app_customers</code>).</li>
+          <li><strong>Direcciones guardadas:</strong> libreta completa de direcciones físicas y referencias (<code>app_customer_addresses</code>).</li>
+          <li><strong>Preferencias:</strong> productos favoritos (<code>app_favorites</code>) y sesión local en el dispositivo.</li>
+        </ul>
+      </div>
+
+      <div class="data-box">
+        <h3>Datos conservados y período de retención</h3>
+        <ul>
+          <li><strong>Registros contables y fiscales disociados:</strong> el historial de facturación de pedidos ya procesados y referencias de pago Wompi se <strong>desvinculan definitivamente</strong> de tu perfil de cliente (quedan anonimizados sin acceso de cuenta ni vínculo de usuario).</li>
+          <li><strong>Plazo adicional de retención:</strong> de <strong>5 a 10 años</strong> conforme a la normativa comercial y tributaria vigente en Colombia (Estatuto Tributario y Ley 962 de 2005), exclusivamente para soportes contables, fiscales y prevención de fraudes. Nunca se usan para publicidad.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2>3. Enviar solicitud de eliminación ahora</h2>
+    <div class="form-card">
+      <label for="email">Correo electrónico registrado en La 30 *</label>
+      <input id="email" type="email" placeholder="tu-correo@ejemplo.com" autocomplete="email" />
+
+      <label for="phone">Número de celular registrado (opcional)</label>
+      <input id="phone" type="tel" placeholder="Ej: +57 300 123 4567" autocomplete="tel" />
+
+      <label for="reason">Comentarios adicionales (opcional)</label>
+      <textarea id="reason" rows="2" placeholder="Confirmo que deseo eliminar permanentemente mi cuenta de La 30."></textarea>
+
+      <div class="actions">
+        <a id="mailto-btn" class="btn btn-primary" href="mailto:contacto@la30perrosyhamburguesas.com?subject=Solicitud%20de%20eliminaci%C3%B3n%20de%20cuenta%20La%2030">
+          Solicitar por Correo Electrónico
+        </a>
+        <a id="wa-btn" class="btn btn-whatsapp" target="_blank" rel="noopener noreferrer" href="https://wa.me/573108085484?text=Hola%20La%2030,%20solicito%20la%20eliminaci%C3%B3n%20definitiva%20de%20mi%20cuenta%20y%20datos%20personales.">
+          Solicitar por WhatsApp Oficial
+        </a>
+      </div>
+      <p class="note">
+        Al pulsar cualquiera de los botones se preparará el mensaje con tus datos para enviarlo directamente al equipo de privacidad de La 30 Perros y Hamburguesas.
+      </p>
+    </div>
+
+    <footer class="footer">
+      <a href="./privacy.html">Ver Política de Privacidad completa</a> • La 30 Perros y Hamburguesas • Pereira, Colombia
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var emailEl = document.getElementById("email");
+      var phoneEl = document.getElementById("phone");
+      var reasonEl = document.getElementById("reason");
+      var mailBtn = document.getElementById("mailto-btn");
+      var waBtn = document.getElementById("wa-btn");
+
+      function updateLinks() {
+        var email = (emailEl.value || "").trim() || "(sin especificar)";
+        var phone = (phoneEl.value || "").trim() || "(sin especificar)";
+        var reason = (reasonEl.value || "").trim();
+
+        var subject = "Solicitud de eliminación de cuenta - La 30 App";
+        var body =
+          "Hola equipo de La 30 Perros y Hamburguesas,\n\n" +
+          "Solicito la eliminación permanente de mi cuenta y datos personales en la aplicación La 30 (com.la30perrosyhamburguesas.app).\n\n" +
+          "• Correo registrado: " + email + "\n" +
+          "• Celular registrado: " + phone + "\n" +
+          (reason ? "• Comentario: " + reason + "\n" : "") +
+          "\nQuedo atento a la confirmación de supresión.";
+
+        mailBtn.setAttribute(
+          "href",
+          "mailto:contacto@la30perrosyhamburguesas.com?subject=" +
+            encodeURIComponent(subject) +
+            "&body=" +
+            encodeURIComponent(body)
+        );
+        waBtn.setAttribute(
+          "href",
+          "https://wa.me/573108085484?text=" + encodeURIComponent(body)
+        );
+      }
+
+      emailEl.addEventListener("input", updateLinks);
+      phoneEl.addEventListener("input", updateLinks);
+      reasonEl.addEventListener("input", updateLinks);
+    })();
+  </script>
+</body>
+</html>
