@@ -7,6 +7,7 @@ import { useCompany } from "@/context/CompanyContext";
 import { useOrders } from "@/context/OrderContext";
 import { supabase } from "@/lib/supabase";
 import { formatPrice } from "@/lib/formatPrice";
+import { filterPosVisibleOrders } from "@/lib/orderUtils";
 import { toast } from "sonner";
 import type {
   Order,
@@ -325,10 +326,11 @@ export default function Domicilios() {
 
       if (fetchError) throw fetchError;
 
-      const allCompletedDeliveries =
+      const allCompletedDeliveries = filterPosVisibleOrders(
         dbOrders && dbOrders.length > 0
           ? (dbOrders as unknown as Order[])
-          : completedDeliveries;
+          : completedDeliveries,
+      );
 
       // Imprimir tirilla de cierre de turno de domicilios
       if (allCompletedDeliveries.length > 0) {

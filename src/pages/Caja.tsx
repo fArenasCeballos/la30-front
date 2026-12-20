@@ -6,6 +6,7 @@ import { useStore } from "@/context/StoreContext";
 import { useCompany } from "@/context/CompanyContext";
 import { supabase } from "@/lib/supabase";
 import { getShiftStart } from "@/lib/shiftUtils";
+import { filterPosVisibleOrders } from "@/lib/orderUtils";
 import { toast } from "sonner";
 import { OrderCard } from "@/components/OrderCard";
 import { PaymentCalculator } from "@/components/PaymentCalculator";
@@ -121,10 +122,11 @@ export default function Caja() {
       if (fetchError) throw fetchError;
 
       // Fallback al estado en memoria si la consulta no devuelve resultados
-      const allCompletedOrders =
+      const allCompletedOrders = filterPosVisibleOrders(
         dbOrders && dbOrders.length > 0
           ? (dbOrders as unknown as Order[])
-          : orders.filter((o) => ["entregado", "cancelado"].includes(o.status));
+          : orders.filter((o) => ["entregado", "cancelado"].includes(o.status)),
+      );
 
       // Imprimir tirilla de cierre de turno
       if (allCompletedOrders.length > 0) {

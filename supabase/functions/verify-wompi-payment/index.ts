@@ -220,7 +220,12 @@ Deno.serve(async (rawReq: Request) => {
     // 5. Consultar directamente a la API de Wompi (por ID y/o por referencia)
     const apiBase = getWompiApiBase();
     const privateKey = (Deno.env.get("WOMPI_PRIVATE_KEY") || "").trim();
-    const publicKey = (Deno.env.get("WOMPI_PUBLIC_KEY") || "").trim();
+    const envPublicKey = (Deno.env.get("WOMPI_PUBLIC_KEY") || "").trim();
+    const publicKey =
+      envPublicKey ||
+      (apiBase.includes("production")
+        ? "pub_prod_gXYTxsk9U0KpKMmBzl0mOtgVSXR8gNx4"
+        : "");
     const lookupKey = privateKey || publicKey;
 
     const candidateRefs = new Set<string>();
@@ -408,6 +413,8 @@ Deno.serve(async (rawReq: Request) => {
         success: true,
         status: "not_found",
         privateKeyConfigured: Boolean(privateKey),
+        errorCode:
+          !privateKey && !body.transactionId ? "MISSING_PRIVATE_KEY" : undefined,
         source: "none",
       }),
       { status: 200, headers: corsHeaders },

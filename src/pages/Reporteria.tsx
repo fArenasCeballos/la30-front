@@ -5,6 +5,7 @@ import { useStore } from "@/context/StoreContext";
 import { useCompany } from "@/context/CompanyContext";
 import { getProductRecipeCostMap } from "@/lib/inventoryService";
 import type { OrderStatus } from "@/types";
+import { filterPosVisibleOrders } from "@/lib/orderUtils";
 import { supabase } from "@/lib/supabase";
 import {
   format,
@@ -123,6 +124,9 @@ interface DetailedOrderRow {
   locator?: string | null;
   created_at: string;
   status: OrderStatus;
+  order_source?: string | null;
+  app_customer_id?: string | null;
+  is_prepaid?: boolean | null;
   store_id: string;
   is_delivery?: boolean | null;
   created_by?: string | null;
@@ -272,7 +276,12 @@ export default function Reporteria() {
 
       const { data, error, count } = await query;
       if (error) throw error;
-      return { data: data as unknown as ReportOrder[], count: count ?? 0 };
+      const rawOrders = (data as unknown as ReportOrder[]) ?? [];
+      const visibleOrders = filterPosVisibleOrders(rawOrders);
+      return {
+        data: visibleOrders,
+        count: Math.max(0, (count ?? 0) - (rawOrders.length - visibleOrders.length)),
+      };
     },
     enabled: !!user && !!shiftRange,
   });
@@ -464,7 +473,7 @@ export default function Reporteria() {
       let query = supabase
         .from("orders")
         .select(
-          "id, locator, created_at, status, store_id, is_delivery, created_by, profiles:profiles!orders_created_by_fkey(id, name), order_items(*, products(id, name, category_id, categories(id, name, label, icon)))",
+          "id, locator, created_at, status, order_source, app_customer_id, is_prepaid, store_id, is_delivery, created_by, profiles:profiles!orders_created_by_fkey(id, name), order_items(*, products(id, name, category_id, categories(id, name, label, icon)))",
         )
         .gte("created_at", from)
         .lte("created_at", to)
@@ -497,7 +506,9 @@ export default function Reporteria() {
         console.error("Error fetching detailed orders for reporteria:", error);
         throw error;
       }
-      return data || [];
+      return filterPosVisibleOrders(
+        (data as unknown as DetailedOrderRow[]) || [],
+      );
     },
     enabled: !!user && !!shiftRange,
     staleTime: 1000 * 60 * 2,
@@ -629,8 +640,9 @@ export default function Reporteria() {
       const { data: allExportOrders, error } = await query;
       if (error) throw error;
 
-      const ordersToExport =
-        (allExportOrders as unknown as ReportOrder[]) ?? [];
+      const ordersToExport = filterPosVisibleOrders(
+        (allExportOrders as unknown as ReportOrder[]) ?? [],
+      );
 
       const wb = new ExcelJS.Workbook();
       wb.creator = "La 30";

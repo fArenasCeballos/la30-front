@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { isPrepaidOrder } from "@/lib/orderUtils";
+import { filterPosVisibleOrders, isPrepaidOrder } from "@/lib/orderUtils";
 import {
   Select,
   SelectContent,
@@ -134,7 +134,7 @@ export function LiquidacionDomiciliariosView() {
 
       const { data, error } = await query;
       if (error) throw error;
-      return (data as unknown as Order[]) || [];
+      return filterPosVisibleOrders((data as unknown as Order[]) || []);
     },
   });
 

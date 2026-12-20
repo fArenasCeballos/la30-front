@@ -34,6 +34,9 @@ export interface ReportOrder {
   id: string;
   locator: string;
   status: OrderStatus;
+  order_source?: string | null;
+  app_customer_id?: string | null;
+  is_prepaid?: boolean | null;
   total: number;
   created_at: string;
   created_by: string;
@@ -199,10 +202,10 @@ export function AuditTab({
               order.order_items?.reduce((s, i) => s + i.quantity, 0) || 0;
             const formattedTime = new Date(order.created_at).toLocaleTimeString(
               "es-CO",
-              { hour: "2-digit", minute: "2-digit", hour12: true }
+              { hour: "2-digit", minute: "2-digit", hour12: true },
             );
             const successInv = order.siigo_invoices?.find(
-              (inv) => inv.status === "success"
+              (inv) => inv.status === "success",
             );
 
             return (
@@ -212,7 +215,7 @@ export function AuditTab({
                   "bg-white rounded-2xl transition-all duration-200 border overflow-hidden",
                   isExpanded
                     ? "border-teal-500/50 shadow-md ring-1 ring-teal-500/20"
-                    : "border-slate-200/80 hover:border-slate-300 hover:shadow-xs"
+                    : "border-slate-200/80 hover:border-slate-300 hover:shadow-xs",
                 )}
               >
                 {/* ── Card Header (Clickable) ── */}
@@ -230,7 +233,7 @@ export function AuditTab({
                         "size-13 rounded-xl flex flex-col items-center justify-center shrink-0 border font-black transition-colors",
                         order.is_delivery
                           ? "bg-purple-50 text-purple-700 border-purple-200"
-                          : "bg-teal-50 text-teal-700 border-teal-200"
+                          : "bg-teal-50 text-teal-700 border-teal-200",
                       )}
                     >
                       <span className="text-[9px] uppercase tracking-wider font-bold opacity-75">
@@ -262,7 +265,9 @@ export function AuditTab({
                         />
 
                         <span className="text-[11px] font-semibold text-slate-400">
-                          {itemCount} {itemCount === 1 ? "artículo" : "artículos"} • {formattedTime}
+                          {itemCount}{" "}
+                          {itemCount === 1 ? "artículo" : "artículos"} •{" "}
+                          {formattedTime}
                         </span>
                       </div>
 
@@ -277,7 +282,7 @@ export function AuditTab({
                         </span>
 
                         {order.is_delivery && order.delivery_name && (
-                          <span className="text-xs font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-100 truncate max-w-[200px]">
+                          <span className="text-xs font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-100 truncate max-w-50">
                             {order.delivery_name}
                           </span>
                         )}
@@ -297,7 +302,9 @@ export function AuditTab({
                             Factura Siigo
                           </span>
                           <span className="text-xs font-black text-emerald-900">
-                            {successInv.siigo_invoice_number || successInv.siigo_invoice_id || "OK"}
+                            {successInv.siigo_invoice_number ||
+                              successInv.siigo_invoice_id ||
+                              "OK"}
                           </span>
                         </div>
                         {successInv.response_payload?.public_url && (
@@ -305,9 +312,12 @@ export function AuditTab({
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              window.open(successInv.response_payload?.public_url, "_blank");
+                              window.open(
+                                successInv.response_payload?.public_url,
+                                "_blank",
+                              );
                             }}
-                            className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg shadow-xs transition-transform active:scale-95 min-h-[34px]"
+                            className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg shadow-xs transition-transform active:scale-95 min-h-8.5"
                           >
                             <FileText className="size-3.5" />
                             PDF
@@ -318,18 +328,20 @@ export function AuditTab({
 
                     <button
                       type="button"
-                      aria-label={isExpanded ? "Contraer detalle" : "Expandir detalle"}
+                      aria-label={
+                        isExpanded ? "Contraer detalle" : "Expandir detalle"
+                      }
                       className={cn(
-                        "size-9 rounded-xl flex items-center justify-center border transition-all duration-200 min-h-[44px] min-w-[44px]",
+                        "size-9 rounded-xl flex items-center justify-center border transition-all duration-200 min-h-11 min-w-11",
                         isExpanded
                           ? "bg-teal-600 text-white border-teal-600 shadow-xs"
-                          : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200"
+                          : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200",
                       )}
                     >
                       <ChevronDown
                         className={cn(
                           "size-4 transition-transform duration-200",
-                          isExpanded && "rotate-180"
+                          isExpanded && "rotate-180",
                         )}
                       />
                     </button>
@@ -358,9 +370,13 @@ export function AuditTab({
                             </div>
 
                             <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-xs">
-                              {order.order_items && order.order_items.length > 0 ? (
+                              {order.order_items &&
+                              order.order_items.length > 0 ? (
                                 order.order_items.map((item) => (
-                                  <div key={item.id} className="p-3.5 sm:p-4 space-y-2">
+                                  <div
+                                    key={item.id}
+                                    className="p-3.5 sm:p-4 space-y-2"
+                                  >
                                     <div className="flex items-start justify-between gap-3">
                                       <div className="flex items-start gap-3">
                                         <span className="size-7 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center text-xs font-black shrink-0">
@@ -368,12 +384,18 @@ export function AuditTab({
                                         </span>
                                         <div>
                                           <p className="text-sm font-bold text-slate-900 leading-snug">
-                                            {item.products?.name || "Producto sin nombre"}
+                                            {item.products?.name ||
+                                              "Producto sin nombre"}
                                           </p>
                                           <p className="text-[11px] text-slate-400 font-medium">
-                                            Unitario: {formatPrice(item.unit_price)}
+                                            Unitario:{" "}
+                                            {formatPrice(item.unit_price)}
                                             {item.extras_total > 0 && (
-                                              <span> • Extras: +{formatPrice(item.extras_total)}</span>
+                                              <span>
+                                                {" "}
+                                                • Extras: +
+                                                {formatPrice(item.extras_total)}
+                                              </span>
                                             )}
                                           </p>
                                         </div>
@@ -381,18 +403,23 @@ export function AuditTab({
 
                                       <p className="text-sm font-black text-slate-900 shrink-0">
                                         {formatPrice(
-                                          (item.unit_price + item.extras_total) * item.quantity
+                                          (item.unit_price +
+                                            item.extras_total) *
+                                            item.quantity,
                                         )}
                                       </p>
                                     </div>
 
                                     {/* Options, extras, notes */}
                                     {(item.selected_options ||
-                                      (item.selected_extras && item.selected_extras.length > 0) ||
+                                      (item.selected_extras &&
+                                        item.selected_extras.length > 0) ||
                                       item.notes) && (
                                       <div className="ml-10 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 space-y-1.5 text-xs">
                                         {item.selected_options &&
-                                          Object.entries(item.selected_options).map(([key, val]) => (
+                                          Object.entries(
+                                            item.selected_options,
+                                          ).map(([key, val]) => (
                                             <div
                                               key={key}
                                               className="flex items-center gap-1.5 text-slate-600"
@@ -400,25 +427,32 @@ export function AuditTab({
                                               <span className="font-semibold text-slate-400">
                                                 {key}:
                                               </span>
-                                              <span className="font-medium text-slate-800">{val}</span>
+                                              <span className="font-medium text-slate-800">
+                                                {val}
+                                              </span>
                                             </div>
                                           ))}
 
-                                        {item.selected_extras && item.selected_extras.length > 0 && (
-                                          <div className="flex items-center gap-1.5 text-slate-600">
-                                            <span className="font-semibold text-slate-400">
-                                              Adicionales:
-                                            </span>
-                                            <span className="font-medium text-slate-800">
-                                              {item.selected_extras.join(", ")}
-                                            </span>
-                                          </div>
-                                        )}
+                                        {item.selected_extras &&
+                                          item.selected_extras.length > 0 && (
+                                            <div className="flex items-center gap-1.5 text-slate-600">
+                                              <span className="font-semibold text-slate-400">
+                                                Adicionales:
+                                              </span>
+                                              <span className="font-medium text-slate-800">
+                                                {item.selected_extras.join(
+                                                  ", ",
+                                                )}
+                                              </span>
+                                            </div>
+                                          )}
 
                                         {item.notes && (
                                           <div className="flex items-center gap-1.5 text-amber-700 bg-amber-50 p-1.5 rounded-md border border-amber-200">
                                             <ListChecks className="size-3.5 shrink-0" />
-                                            <span className="font-medium italic">"{item.notes}"</span>
+                                            <span className="font-medium italic">
+                                              "{item.notes}"
+                                            </span>
                                           </div>
                                         )}
                                       </div>
@@ -451,9 +485,13 @@ export function AuditTab({
                                     Fecha
                                   </span>
                                   <p className="text-xs font-bold text-slate-800">
-                                    {format(new Date(order.created_at), "dd MMM yyyy, pp", {
-                                      locale: es,
-                                    })}
+                                    {format(
+                                      new Date(order.created_at),
+                                      "dd MMM yyyy, pp",
+                                      {
+                                        locale: es,
+                                      },
+                                    )}
                                   </p>
                                 </div>
 
@@ -467,7 +505,9 @@ export function AuditTab({
                                     Canal
                                   </span>
                                   <p className="text-xs font-bold text-slate-800">
-                                    {order.is_delivery ? "Domicilio" : "Caja Local"}
+                                    {order.is_delivery
+                                      ? "Domicilio"
+                                      : "Caja Local"}
                                   </p>
                                 </div>
 
@@ -495,7 +535,8 @@ export function AuditTab({
 
                             {/* Delivery details if applicable */}
                             {order.is_delivery &&
-                              (order.delivery_address || order.delivery_phone) && (
+                              (order.delivery_address ||
+                                order.delivery_phone) && (
                                 <div className="bg-purple-50/80 rounded-xl border border-purple-200 p-3.5 space-y-2 text-xs">
                                   <p className="font-bold text-purple-900 flex items-center gap-1.5 uppercase tracking-wider text-[11px]">
                                     <Truck className="size-3.5 text-purple-600" />
@@ -522,7 +563,8 @@ export function AuditTab({
                                     {(order.delivery_fee ?? 0) > 0 && (
                                       <div className="pt-1">
                                         <span className="inline-block px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-bold text-[11px]">
-                                          Costo de Envío: {formatPrice(order.delivery_fee ?? 0)}
+                                          Costo de Envío:{" "}
+                                          {formatPrice(order.delivery_fee ?? 0)}
                                         </span>
                                       </div>
                                     )}
@@ -541,7 +583,10 @@ export function AuditTab({
                                 </p>
                               </div>
                               <div className="size-12 rounded-xl bg-white/10 flex items-center justify-center text-teal-400">
-                                <DollarSign className="size-6" strokeWidth={2.5} />
+                                <DollarSign
+                                  className="size-6"
+                                  strokeWidth={2.5}
+                                />
                               </div>
                             </div>
                           </div>
@@ -567,7 +612,7 @@ export function AuditTab({
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
             disabled={page === 0}
-            className="h-11 px-5 rounded-xl font-bold text-xs bg-white border-slate-200 hover:bg-slate-50 active:scale-98 transition-all min-h-[44px]"
+            className="h-11 px-5 rounded-xl font-bold text-xs bg-white border-slate-200 hover:bg-slate-50 active:scale-98 transition-all min-h-11"
           >
             <ChevronLeft className="size-4 mr-1" />
             Anterior
@@ -588,7 +633,7 @@ export function AuditTab({
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
             disabled={page >= totalPages - 1}
-            className="h-11 px-5 rounded-xl font-bold text-xs bg-white border-slate-200 hover:bg-slate-50 active:scale-98 transition-all min-h-[44px]"
+            className="h-11 px-5 rounded-xl font-bold text-xs bg-white border-slate-200 hover:bg-slate-50 active:scale-98 transition-all min-h-11"
           >
             Siguiente
             <ChevronRight className="size-4 ml-1" />

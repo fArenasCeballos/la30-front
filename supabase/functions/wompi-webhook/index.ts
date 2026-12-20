@@ -159,8 +159,11 @@ Deno.serve(async (rawReq: Request) => {
 
     const eventsSecret = (Deno.env.get("WOMPI_EVENTS_SECRET") || "").trim();
     const wompiPrivateKey = (Deno.env.get("WOMPI_PRIVATE_KEY") || "").trim();
-    const wompiPublicKey = (Deno.env.get("WOMPI_PUBLIC_KEY") || "").trim();
     const envSetting = (Deno.env.get("WOMPI_ENV") || eventData.environment || "prod").toLowerCase();
+    const isSandbox = envSetting.includes("test") || envSetting.includes("sandbox");
+    const wompiPublicKey =
+      (Deno.env.get("WOMPI_PUBLIC_KEY") || "").trim() ||
+      (!isSandbox ? "pub_prod_gXYTxsk9U0KpKMmBzl0mOtgVSXR8gNx4" : "");
 
     let authoritativeTx: WompiTransactionPayload = rawTx;
 

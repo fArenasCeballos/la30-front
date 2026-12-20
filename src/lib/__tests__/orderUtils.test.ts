@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { isAppOrder, isPrepaidOrder } from "../orderUtils";
+import {
+  filterPosVisibleOrders,
+  isAppOrder,
+  isPrepaidOrder,
+  isUnpaidAppDraftOrder,
+} from "../orderUtils";
 import type { Order } from "@/types";
 
 function makeBaseOrder(overrides: Partial<Order> = {}): Order {
@@ -75,5 +80,51 @@ describe("orderUtils", () => {
         }),
       ),
     ).toBe(true);
+  });
+
+  it("hides unpaid mobile app checkout drafts in POS while preserving cancelled POS and paid app orders", () => {
+    const unpaidAppDraft = makeBaseOrder({
+      id: "draft-1",
+      order_source: "app",
+      status: "cancelado",
+      is_prepaid: false,
+      payments: [],
+    });
+    const paidThenCancelledApp = makeBaseOrder({
+      id: "app-cancelled-paid",
+      order_source: "app",
+      status: "cancelado",
+      is_prepaid: true,
+    });
+    const activeAppOrder = makeBaseOrder({
+      id: "app-active",
+      order_source: "app",
+      status: "pendiente",
+      is_prepaid: true,
+    });
+    const cancelledPosOrder = makeBaseOrder({
+      id: "pos-cancelled",
+      order_source: "pwa",
+      app_customer_id: null,
+      status: "cancelado",
+      is_prepaid: false,
+    });
+
+    expect(isUnpaidAppDraftOrder(unpaidAppDraft)).toBe(true);
+    expect(isUnpaidAppDraftOrder(paidThenCancelledApp)).toBe(false);
+    expect(isUnpaidAppDraftOrder(activeAppOrder)).toBe(false);
+    expect(isUnpaidAppDraftOrder(cancelledPosOrder)).toBe(false);
+
+    const visible = filterPosVisibleOrders([
+      unpaidAppDraft,
+      paidThenCancelledApp,
+      activeAppOrder,
+      cancelledPosOrder,
+    ]);
+    expect(visible.map((o) => o.id)).toEqual([
+      "app-cancelled-paid",
+      "app-active",
+      "pos-cancelled",
+    ]);
   });
 });

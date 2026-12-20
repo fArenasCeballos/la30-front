@@ -17,6 +17,10 @@ import { toast } from "sonner";
 
 import { getShiftStart } from "@/lib/shiftUtils";
 import { deductStockFromOrder } from "@/lib/inventoryService";
+import {
+  filterPosVisibleOrders,
+  isUnpaidAppDraftOrder,
+} from "@/lib/orderUtils";
 
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -269,7 +273,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         if (storeId) query = query.eq("store_id", storeId);
         const { data, error } = await query;
         if (error) throw error;
-        const sanitized = sanitizeOrders((data as unknown[]) ?? []);
+        const sanitized = filterPosVisibleOrders(
+          sanitizeOrders((data as unknown[]) ?? []),
+        );
         localStorage.setItem(
           `la30_cached_orders_${user?.id}_${storeId}`,
           JSON.stringify(sanitized),
@@ -280,7 +286,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         const cached = localStorage.getItem(
           `la30_cached_orders_${user?.id}_${storeId}`,
         );
-        if (cached) return JSON.parse(cached) as Order[];
+        if (cached) return filterPosVisibleOrders(JSON.parse(cached) as Order[]);
         return [];
       }
     },
@@ -352,29 +358,72 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
               }
 
               if (payload.eventType === "UPDATE") {
-                const updateFn = (old: Order[] | undefined) => {
-                  if (!old) return old;
-                  return old.map((o) =>
-                    o.id === payload.new.id ? { ...o, ...payload.new } : o,
-                  );
+                const nextRow = payload.new as Partial<Order> & {
+                  id: string;
+                  status?: string;
                 };
-                queryClient.setQueryData(["orders", user.id, currentStoreId], updateFn);
+                const isNextDraft = isUnpaidAppDraftOrder(nextRow);
+                const isNextActive =
+                  !isNextDraft &&
+                  ["pendiente", "confirmado", "en_preparacion", "listo"].includes(
+                    String(nextRow.status || ""),
+                  );
+
+                let needsRefetch = false;
+
+                queryClient.setQueryData(
+                  ["orders", user.id, currentStoreId],
+                  (old: Order[] | undefined) => {
+                    if (!old) return old;
+                    const exists = old.some((o) => o.id === nextRow.id);
+                    if (isNextDraft) {
+                      return exists
+                        ? old.filter((o) => o.id !== nextRow.id)
+                        : old;
+                    }
+                    if (!exists) {
+                      needsRefetch = true;
+                      return old;
+                    }
+                    return old.map((o) =>
+                      o.id === nextRow.id ? { ...o, ...nextRow } : o,
+                    );
+                  },
+                );
                 queryClient.setQueryData(
                   ["active-orders", user.id, currentStoreId],
                   (old: Order[] | undefined) => {
                     if (!old) return old;
-                    if (
-                      ["entregado", "cancelado"].includes(
-                        payload.new.status as string,
-                      )
-                    ) {
-                      return old.filter((o) => o.id !== payload.new.id);
+                    const exists = old.some((o) => o.id === nextRow.id);
+                    if (!isNextActive) {
+                      return exists
+                        ? old.filter((o) => o.id !== nextRow.id)
+                        : old;
+                    }
+                    if (!exists) {
+                      needsRefetch = true;
+                      return old;
                     }
                     return old.map((o) =>
-                      o.id === payload.new.id ? { ...o, ...payload.new } : o,
+                      o.id === nextRow.id ? { ...o, ...nextRow } : o,
                     );
                   },
                 );
+
+                // Si la orden pasó de borrador oculto (cancelado sin pago) a activa en cocina tras pagar Wompi,
+                // recargar para obtener order_items, products y payments completos.
+                if (needsRefetch) {
+                  if (debounceTimeout) clearTimeout(debounceTimeout);
+                  debounceTimeout = setTimeout(() => {
+                    const latestStoreId = storeIdRef.current;
+                    queryClient.invalidateQueries({
+                      queryKey: ["orders", user.id, latestStoreId],
+                    });
+                    queryClient.invalidateQueries({
+                      queryKey: ["active-orders", user.id, latestStoreId],
+                    });
+                  }, 250);
+                }
               } else {
                 if (debounceTimeout) clearTimeout(debounceTimeout);
                 debounceTimeout = setTimeout(() => {
@@ -1347,7 +1396,10 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   );
 
   const getCompletedOrders = useCallback(
-    () => orders.filter((o) => ["entregado", "cancelado"].includes(o.status)),
+    () =>
+      filterPosVisibleOrders(orders).filter((o) =>
+        ["entregado", "cancelado"].includes(o.status),
+      ),
     [orders],
   );
 

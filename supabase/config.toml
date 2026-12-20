@@ -1,0 +1,10 @@
+project_id = "fzgnmfadswomqkrcwojc"
+
+# Webhook público llamado directamente por servidores de Wompi (sin JWT de Supabase);
+# autentica criptográficamente con WOMPI_EVENTS_SECRET y/o consulta directa a Wompi API.
+[functions.wompi-webhook]
+verify_jwt = false
+
+# Verificador autenticado llamado desde la30-app con el JWT del cliente.
+[functions.verify-wompi-payment]
+verify_jwt = true
