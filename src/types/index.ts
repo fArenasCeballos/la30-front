@@ -90,6 +90,7 @@ export interface Order extends OrderRow {
   consumer_type?: "employee" | "partner";
   is_prepaid?: boolean;
   order_source?: string;
+  app_payment_method?: string | null;
   app_customer_id?: string | null;
   delivery_distance_km?: number | null;
   delivery_lat?: number | null;

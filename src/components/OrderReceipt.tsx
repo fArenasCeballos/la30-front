@@ -15,6 +15,7 @@ import {
   COMPANY_LEGAL_NAME,
   RECEIPT_LOGO_DATA_URL,
 } from "@/lib/receiptUtils";
+import { isAppOrder, isUnpaidPayInStoreAppOrder } from "@/lib/orderUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
@@ -219,7 +220,11 @@ export function OrderReceipt({
 
       <div className="center">
         <p className="header-title">
-          {order.is_delivery ? "VENTA A DOMICILIO" : "VENTA A LA MESA"}
+          {order.is_delivery
+            ? "VENTA A DOMICILIO"
+            : isAppOrder(order)
+              ? "APP - RECOGER EN TIENDA"
+              : "VENTA A LA MESA"}
         </p>
       </div>
 
@@ -247,10 +252,36 @@ export function OrderReceipt({
 
       <div className="row">
         <span className="bold">
-          {order.is_delivery ? "Domicilio No." : "Mesa No."}:
+          {order.is_delivery
+            ? "Domicilio No."
+            : isAppOrder(order)
+              ? "Pedido No."
+              : "Mesa No."}
+          :
         </span>
         <span className="bold">{order.locator}</span>
       </div>
+
+      {!order.is_delivery && isAppOrder(order) && (
+        <>
+          <div className="row">
+            <span className="bold">Modalidad:</span>
+            <span className="bold">RECOGER EN TIENDA</span>
+          </div>
+          {order.delivery_name && (
+            <div className="row">
+              <span className="bold">Cliente:</span>
+              <span className="bold">{order.delivery_name.toUpperCase()}</span>
+            </div>
+          )}
+          {order.delivery_phone && (
+            <div className="row">
+              <span className="bold">Teléfono:</span>
+              <span className="bold">{order.delivery_phone}</span>
+            </div>
+          )}
+        </>
+      )}
 
       {order.is_delivery && (
         <>
@@ -487,6 +518,26 @@ export function OrderReceipt({
         </>
       )}
 
+      {!paymentMethod && isUnpaidPayInStoreAppOrder(order) && (
+        <>
+          <div
+            className="center bold"
+            style={{
+              fontSize: "12px",
+              padding: "3px 0",
+              margin: "3px 0",
+              borderTop: "1px dashed #000",
+              borderBottom: "1px dashed #000",
+            }}
+          >
+            *** PENDIENTE DE PAGO ***
+            <br />
+            COBRAR AL CLIENTE EN TIENDA
+          </div>
+          <div className="divider" />
+        </>
+      )}
+
       {/* Footer */}
       <div className="center" style={{ padding: "4px 0" }}>
         <p className="bold" style={{ fontSize: "14px" }}>
@@ -516,10 +567,45 @@ export function OrderReceipt({
 
       <div className="row" style={{ alignItems: "baseline" }}>
         <span className="bold" style={{ fontSize: "16px" }}>
-          {order.is_delivery ? "Domicilio #" : "Mesa #"}
+          {order.is_delivery
+            ? "Domicilio #"
+            : isAppOrder(order)
+              ? "Pedido #"
+              : "Mesa #"}
         </span>
         <span className="kitchen-locator">{order.locator}</span>
       </div>
+
+      {!order.is_delivery && isAppOrder(order) && (
+        <div
+          style={{
+            fontSize: "13px",
+            fontWeight: "bold",
+            marginTop: "6px",
+            border: "2px dashed #000000",
+            padding: "6px",
+            background: "#ffffff",
+            color: "#000000",
+          }}
+        >
+          <div>
+            <strong>CLIENTE:</strong>{" "}
+            {(order.delivery_name ?? "Cliente").toUpperCase()}
+          </div>
+          {order.delivery_phone && (
+            <div>
+              <strong>TEL:</strong> {order.delivery_phone}
+            </div>
+          )}
+          <div style={{ marginTop: "2px", fontSize: "12px" }}>
+            {order.is_prepaid
+              ? "*** 100% PAGADO WOMPI ***"
+              : isUnpaidPayInStoreAppOrder(order)
+                ? "*** NO PAGADO - COBRAR EN TIENDA ***"
+                : "*** PAGADO EN TIENDA ***"}
+          </div>
+        </div>
+      )}
 
       {order.is_delivery && driverFirstName && (
         <div

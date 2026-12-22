@@ -580,6 +580,10 @@ export type Database = {
           driver_id: string | null;
           created_at: string;
           updated_at: string;
+          app_customer_id?: string | null;
+          order_source?: string;
+          is_prepaid?: boolean;
+          app_payment_method?: string | null;
           siigo_invoice_id: string | null;
           siigo_invoice_number: string | null;
         };
@@ -606,6 +610,10 @@ export type Database = {
           driver_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          app_customer_id?: string | null;
+          order_source?: string;
+          is_prepaid?: boolean;
+          app_payment_method?: string | null;
           siigo_invoice_id?: string | null;
           siigo_invoice_number?: string | null;
         };
@@ -632,6 +640,10 @@ export type Database = {
           driver_id?: string | null;
           created_at?: string;
           updated_at?: string;
+          app_customer_id?: string | null;
+          order_source?: string;
+          is_prepaid?: boolean;
+          app_payment_method?: string | null;
           siigo_invoice_id?: string | null;
           siigo_invoice_number?: string | null;
         };

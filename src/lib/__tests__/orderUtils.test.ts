@@ -1,9 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   filterPosVisibleOrders,
+  getOrderPaidAmount,
   isAppOrder,
+  isPayInStoreAppOrder,
   isPrepaidOrder,
   isUnpaidAppDraftOrder,
+  isUnpaidPayInStoreAppOrder,
 } from "../orderUtils";
 import type { Order } from "@/types";
 
@@ -126,5 +129,65 @@ describe("orderUtils", () => {
       "app-active",
       "pos-cancelled",
     ]);
+  });
+
+  it("identifies pay-in-store pickup app orders and tracks unpaid vs paid state", () => {
+    const unpaidPickup = makeBaseOrder({
+      id: "app-store-cash-1",
+      order_source: "app",
+      is_delivery: false,
+      is_prepaid: false,
+      app_payment_method: "efectivo_tienda",
+      status: "listo",
+      total: 42000,
+      payments: [],
+    });
+
+    const paidPickup = makeBaseOrder({
+      id: "app-store-cash-2",
+      order_source: "app",
+      is_delivery: false,
+      is_prepaid: false,
+      app_payment_method: "efectivo_tienda",
+      status: "listo",
+      total: 42000,
+      payments: [
+        {
+          id: "pay-store-1",
+          order_id: "app-store-cash-2",
+          method: "mixto",
+          amount_total: 42000,
+          amount_received: 50000,
+          amount_change: 8000,
+          amount_efectivo: 22000,
+          amount_tarjeta: 0,
+          amount_nequi: 20000,
+          processed_by: "cashier-1",
+          created_at: "2026-12-22T15:00:00.000Z",
+        },
+      ] as Order["payments"],
+    });
+
+    const cancelledStoreCash = makeBaseOrder({
+      id: "app-store-cash-cancelled",
+      order_source: "app",
+      is_delivery: false,
+      is_prepaid: false,
+      app_payment_method: "efectivo_tienda",
+      status: "cancelado",
+      total: 42000,
+      payments: [],
+    });
+
+    expect(isPayInStoreAppOrder(unpaidPickup)).toBe(true);
+    expect(isUnpaidPayInStoreAppOrder(unpaidPickup)).toBe(true);
+    expect(getOrderPaidAmount(unpaidPickup)).toBe(0);
+
+    expect(isPayInStoreAppOrder(paidPickup)).toBe(true);
+    expect(isUnpaidPayInStoreAppOrder(paidPickup)).toBe(false);
+    expect(getOrderPaidAmount(paidPickup)).toBe(42000);
+
+    // A POS-cancelled pay-in-store app order must remain visible in reports & closings
+    expect(isUnpaidAppDraftOrder(cancelledStoreCash)).toBe(false);
   });
 });

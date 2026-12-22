@@ -10,6 +10,10 @@ import {
   COMPANY_LEGAL_NAME,
   RECEIPT_LOGO_DATA_URL,
 } from "@/lib/receiptLogo";
+import {
+  isPayInStoreAppOrder,
+  isUnpaidPayInStoreAppOrder,
+} from "@/lib/orderUtils";
 
 export { COMPANY_NAME, COMPANY_NIT, COMPANY_LEGAL_NAME, RECEIPT_LOGO_DATA_URL };
 
@@ -359,6 +363,14 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       </div>
       <div class="divider"></div>
     `;
+  } else if (isUnpaidPayInStoreAppOrder(order)) {
+    paymentSection = `
+      <div class="center bold" style="font-size:12px;padding:3px 0;margin:3px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;">
+        *** PENDIENTE DE PAGO ***<br/>
+        COBRAR AL CLIENTE EN TIENDA
+      </div>
+      <div class="divider"></div>
+    `;
   }
 
   const isAppPickup =
@@ -391,11 +403,17 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
     `;
   } else if (isAppPickup) {
+    const pickupPaymentLabel =
+      order.is_prepaid === true
+        ? "100% PAGADO EN LÍNEA (WOMPI)"
+        : paymentMethod || !isUnpaidPayInStoreAppOrder(order)
+          ? "PAGADO EN TIENDA"
+          : "PENDIENTE - COBRAR EN TIENDA";
     deliveryInfo = `
       <div class="row"><span class="bold">Modalidad:</span><span class="bold">RECOGER EN TIENDA</span></div>
       <div class="row"><span class="bold">Cliente:</span><span class="bold">${(order.delivery_name ?? "Cliente").toUpperCase()}</span></div>
       ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
-      ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">100% PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
+      ${isPayInStoreAppOrder(order) || order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">${pickupPaymentLabel}</span></div>` : ""}
     `;
   }
 
@@ -569,11 +587,17 @@ export function buildKitchenReceiptHTML(
       `;
     }
   } else if (isAppPickup) {
+    const kitchenPayBadge =
+      order.is_prepaid === true
+        ? "*** 100% PAGADO WOMPI ***"
+        : isUnpaidPayInStoreAppOrder(order)
+          ? "*** NO PAGADO - COBRAR EN TIENDA ***"
+          : "*** PAGADO EN TIENDA ***";
     deliveryInfo = `
       <div style="font-size:14px; font-weight:bold; margin-top:5px; border:2px dashed #000000; padding:5px; background:#ffffff; color:#000000;">
         <div><strong>CLIENTE:</strong> ${(order.delivery_name ?? "Cliente").toUpperCase()}</div>
         ${order.delivery_phone ? `<div><strong>TEL:</strong> ${order.delivery_phone}</div>` : ""}
-        <div style="margin-top:2px; font-size:12px;">*** 100% PAGADO WOMPI ***</div>
+        <div style="margin-top:2px; font-size:12px;">${kitchenPayBadge}</div>
       </div>
     `;
   }

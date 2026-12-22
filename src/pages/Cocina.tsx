@@ -15,11 +15,15 @@ import {
   Truck,
   MapPin,
   Smartphone,
+  ShoppingBag,
 } from "lucide-react";
 import type { OrderStatus, Order } from "@/types";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { cn } from "@/lib/utils";
-import { isAppOrder } from "@/lib/orderUtils";
+import {
+  isAppOrder,
+  isUnpaidPayInStoreAppOrder,
+} from "@/lib/orderUtils";
 
 const OrderTimer = ({ createdAt }: { createdAt: string }) => {
   const [elapsed, setElapsed] = useState(0);
@@ -130,6 +134,7 @@ export default function Cocina() {
     );
     const allChecked =
       validItems.length > 0 && validItems.every((item) => item.is_completed);
+    const unpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
 
     return (
       <div
@@ -171,23 +176,39 @@ export default function Cocina() {
                       </span>
                     )}
                   </div>
-                ) : isSalida ? (
-                  <>
-                    <BellRing className="h-2.5 w-2.5 shrink-0" />
-                    <span className="truncate">LISTO</span>
-                  </>
                 ) : (
-                  <>
-                    <Flame className="h-2.5 w-2.5 animate-pulse shrink-0" />
-                    <span className="truncate">FUEGO</span>
-                  </>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <span className="inline-flex items-center gap-1">
+                      {isSalida ? (
+                        <BellRing className="h-2.5 w-2.5 shrink-0" />
+                      ) : (
+                        <Flame className="h-2.5 w-2.5 animate-pulse shrink-0" />
+                      )}
+                      <span>{isSalida ? "LISTO" : "FUEGO"}</span>
+                    </span>
+                    {isAppOrder(order) && (
+                      <span className="inline-flex items-center gap-1 text-[7px] font-black bg-blue-600 text-white px-1.5 py-0.5 rounded uppercase tracking-wider shadow-sm">
+                        <Smartphone className="h-2.5 w-2.5" strokeWidth={2.5} /> APP
+                      </span>
+                    )}
+                    {!order.is_delivery && isAppOrder(order) && (
+                      <span className="inline-flex items-center gap-1 text-[7px] font-black bg-amber-500 text-white px-1.5 py-0.5 rounded uppercase tracking-wider shadow-sm">
+                        <ShoppingBag className="h-2.5 w-2.5" strokeWidth={2.5} /> RECOGER
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
               <span className="text-[10px] font-black text-primary/70 uppercase truncate">
-                {order.is_delivery
-                  ? `Cliente: ${order.delivery_name || "Domicilio"}`
+                {order.is_delivery || isAppOrder(order)
+                  ? `Cliente: ${order.delivery_name || (order.is_delivery ? "Domicilio" : "App")}`
                   : (order.profiles?.name || "Kiosko")}
               </span>
+              {unpaidStoreApp && (
+                <span className="inline-flex items-center gap-1 text-[8px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded uppercase tracking-wider mt-1 w-fit shadow-xs">
+                  <AlertCircle className="h-2.5 w-2.5 shrink-0" /> NO PAGADO • COBRAR EN TIENDA
+                </span>
+              )}
             </div>
           </div>
 
@@ -267,7 +288,9 @@ export default function Cocina() {
             isSalida
               ? order.is_delivery
                 ? "bg-purple-600 hover:bg-purple-700 text-white"
-                : "bg-green-500 hover:bg-green-600 text-white"
+                : unpaidStoreApp
+                  ? "bg-amber-500 hover:bg-amber-600 text-white"
+                  : "bg-green-500 hover:bg-green-600 text-white"
               : allChecked
                 ? "bg-green-500 hover:bg-green-600 text-white"
                 : "bg-accent/20 text-muted-foreground/30 cursor-not-allowed",
@@ -276,6 +299,10 @@ export default function Cocina() {
             if (isSalida) {
               if (order.is_delivery) {
                 handleDismissDeliveryFromKitchen(order.id);
+              } else if (unpaidStoreApp) {
+                toast.warning(
+                  "Este pedido tiene pago pendiente en tienda. Cóbrenlo desde Caja antes de entregar.",
+                );
               } else {
                 handleUpdateStatus(order.id, "entregado");
               }
@@ -287,10 +314,18 @@ export default function Cocina() {
         >
           {updatingIds.has(order.id) ? (
             <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+          ) : isSalida && !order.is_delivery && unpaidStoreApp ? (
+            <AlertTriangle className="h-3 w-3 mr-1.5" />
           ) : (
             <CheckCircle className="h-3 w-3 mr-2" />
           )}
-          {isSalida ? (order.is_delivery ? "LISTO" : "ENTREGAR") : "TERMINAR"}
+          {isSalida
+            ? order.is_delivery
+              ? "LISTO"
+              : unpaidStoreApp
+                ? "COBRAR EN CAJA"
+                : "ENTREGAR"
+            : "TERMINAR"}
         </Button>
       </div>
     );

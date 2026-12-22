@@ -10,8 +10,15 @@ import {
   CheckCircle,
   ShoppingBag,
   User,
+  AlertCircle,
 } from "lucide-react";
-import { isAppOrder, isPrepaidOrder } from "@/lib/orderUtils";
+import {
+  getOrderPaidAmount,
+  isAppOrder,
+  isPayInStoreAppOrder,
+  isPrepaidOrder,
+  isUnpaidPayInStoreAppOrder,
+} from "@/lib/orderUtils";
 
 function timeAgo(dateStr: string | undefined | null): string {
   if (!dateStr) return "--";
@@ -43,27 +50,21 @@ export function OrderCard({
     (item) => item != null && item.products != null,
   );
 
-  const previouslyPaid =
-    order.payments?.reduce(
-      (sum, p) =>
-        sum +
-        (Number(p.amount_total) ||
-          (Number(p.amount_efectivo) || 0) +
-            (Number(p.amount_tarjeta) || 0) +
-            (Number(p.amount_nequi) || 0) ||
-          0),
-      0,
-    ) || 0;
+  const previouslyPaid = getOrderPaidAmount(order);
   const orderTotal = Number(order.total) || Number(order.total_amount) || 0;
   const baseRemaining = Math.max(0, orderTotal - previouslyPaid);
   const isPartiallyPaid = previouslyPaid > 0 && baseRemaining > 0;
+  const isPayInStore = isPayInStoreAppOrder(order);
+  const isUnpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
   const isKitchenOrReady =
     order.status === "en_preparacion" || order.status === "listo";
-  const isFullyPaid =
-    (previouslyPaid >= orderTotal && orderTotal > 0) ||
-    order.is_paid ||
-    isKitchenOrReady ||
-    order.status === "entregado";
+  const isFullyPaid = isUnpaidStoreApp
+    ? false
+    : (previouslyPaid >= orderTotal && orderTotal > 0) ||
+      isPrepaidOrder(order) ||
+      order.is_paid ||
+      isKitchenOrReady ||
+      order.status === "entregado";
 
   return (
     <div
@@ -112,6 +113,16 @@ export function OrderCard({
                 {!order.is_delivery && isAppOrder(order) && (
                   <span className="inline-flex items-center gap-1 text-[8px] font-black bg-amber-500/15 text-amber-800 border border-amber-500/25 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
                     <ShoppingBag className="size-2.5" /> RECOGER EN TIENDA
+                  </span>
+                )}
+                {isUnpaidStoreApp && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-red-500/15 text-red-700 border border-red-500/30 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <AlertCircle className="size-2.5" /> NO PAGADO • COBRAR EN TIENDA
+                  </span>
+                )}
+                {isPayInStore && !isUnpaidStoreApp && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-emerald-500/15 text-emerald-700 border border-emerald-500/25 px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                    <CheckCircle className="size-2.5" /> PAGADO EN TIENDA
                   </span>
                 )}
                 {order.isOfflinePending && (
@@ -238,10 +249,16 @@ export function OrderCard({
                   <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
                     TOTAL
                   </span>
-                  {isFullyPaid && (
-                    <span className="text-[8px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
-                      PAGADO
+                  {isUnpaidStoreApp ? (
+                    <span className="text-[8px] font-black uppercase tracking-wider text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                      NO PAGADO
                     </span>
+                  ) : (
+                    isFullyPaid && (
+                      <span className="text-[8px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded-md inline-flex items-center gap-0.5">
+                        PAGADO
+                      </span>
+                    )
                   )}
                 </div>
                 <span className="font-display font-black text-base sm:text-lg tracking-tight text-slate-900 group-hover:text-primary transition-colors">

@@ -390,5 +390,92 @@ describe("receiptUtils", () => {
       expect(html).toContain("OBS:</strong> Sin cebolla");
       expect(html).toContain("INT-1234");
     });
+
+    it("prints NO PAGADO - COBRAR EN TIENDA on pickup tickets when pay-in-store is pending", () => {
+      const pickupUnpaidOrder: Order = {
+        id: "pickup-unpaid-1",
+        locator: "8842",
+        ticket_number: "99",
+        status: "en_preparacion",
+        total: 32000,
+        total_amount: 32000,
+        is_delivery: false,
+        delivery_name: "Laura Gómez",
+        delivery_address: null,
+        delivery_phone: "3115551234",
+        delivery_fee: 0,
+        driver_id: null,
+        created_at: "2026-12-22T15:00:00.000Z",
+        updated_at: "2026-12-22T15:00:00.000Z",
+        user_id: "user-1",
+        store_id: "store-1",
+        notes: null,
+        order_source: "app",
+        app_payment_method: "efectivo_tienda",
+        is_prepaid: false,
+        order_items: [
+          {
+            id: "item-pickup-1",
+            order_id: "pickup-unpaid-1",
+            product_id: "p-1",
+            quantity: 1,
+            unit_price: 32000,
+            subtotal: 32000,
+            notes: null,
+            choices: {},
+            customizations: null,
+            extras: null,
+            is_completed: false,
+            created_at: "2026-12-22T15:00:00.000Z",
+            products: {
+              id: "p-1",
+              name: "Perro Especial",
+              description: null,
+              price: 32000,
+              available: true,
+              is_available_app: true,
+              siigo_code: null,
+              category_id: "cat-1",
+              store_ids: ["store-1"],
+              image_url: null,
+              sort_order: 1,
+              created_at: "2026-12-22T15:00:00.000Z",
+              categories: {
+                id: "cat-1",
+                name: "Perros",
+                label: "Perros",
+                icon: "hotdog",
+                description: null,
+                is_active: true,
+                store_ids: ["store-1"],
+                sort_order: 1,
+                created_at: "2026-12-22T15:00:00.000Z",
+                is_available_app: true,
+              },
+            },
+          },
+        ],
+        profiles: null,
+        payments: [],
+        is_paid: false,
+        is_dispatched: false,
+        siigo_invoice_id: null,
+        siigo_invoice_number: null,
+      };
+
+      const kitchenHtml = buildKitchenReceiptHTML({
+        order: pickupUnpaidOrder,
+        cajeroName: "Cajero Test",
+      });
+      expect(kitchenHtml).toContain("NO PAGADO - COBRAR EN TIENDA");
+      expect(kitchenHtml).not.toContain("100% PAGADO WOMPI");
+
+      const customerUnpaidHtml = buildCustomerReceiptHTML({
+        order: pickupUnpaidOrder,
+        cajeroName: "Cajero Test",
+      });
+      expect(customerUnpaidHtml).toContain("PENDIENTE DE PAGO");
+      expect(customerUnpaidHtml).toContain("COBRAR AL CLIENTE EN TIENDA");
+    });
   });
 });

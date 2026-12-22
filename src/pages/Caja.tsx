@@ -6,7 +6,12 @@ import { useStore } from "@/context/StoreContext";
 import { useCompany } from "@/context/CompanyContext";
 import { supabase } from "@/lib/supabase";
 import { getShiftStart } from "@/lib/shiftUtils";
-import { filterPosVisibleOrders } from "@/lib/orderUtils";
+import {
+  filterPosVisibleOrders,
+  getOrderPaidAmount,
+  isPrepaidOrder,
+  isUnpaidPayInStoreAppOrder,
+} from "@/lib/orderUtils";
 import { toast } from "sonner";
 import { OrderCard } from "@/components/OrderCard";
 import { PaymentCalculator } from "@/components/PaymentCalculator";
@@ -46,7 +51,6 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { shouldGenerateInvoice } from "@/lib/siigoService";
 import { SiigoInvoiceModal } from "@/components/SiigoInvoiceModal";
 import { deductStockFromOrder } from "@/lib/inventoryService";
-import { isPrepaidOrder } from "@/lib/orderUtils";
 
 interface ReceiptState {
   order: Order;
@@ -298,26 +302,18 @@ export default function Caja() {
   ): Promise<boolean> => {
     if (!payingOrder) return false;
 
-    const previouslyPaid =
-      payingOrder.payments?.reduce(
-        (sum, p) =>
-          sum +
-          (Number(p.amount_total) ||
-            (Number(p.amount_efectivo) || 0) +
-              (Number(p.amount_tarjeta) || 0) +
-              (Number(p.amount_nequi) || 0) ||
-            0),
-        0,
-      ) || 0;
+    const previouslyPaid = getOrderPaidAmount(payingOrder);
     const baseRemaining = Math.max(0, payingOrder.total - previouslyPaid);
     const change = Math.max(0, received - baseRemaining);
     const isFullyPaid = received >= baseRemaining;
 
-    const targetStatus = isFullyPaid
+    const targetStatus: OrderStatus | null = isFullyPaid
       ? payingOrder.status === "pendiente" ||
         payingOrder.status === "confirmado"
         ? "en_preparacion"
-        : payingOrder.status
+        : payingOrder.status === "listo"
+          ? "entregado"
+          : null
       : null;
 
     const success = await processPayment(
@@ -331,6 +327,8 @@ export default function Caja() {
 
     if (targetStatus === "en_preparacion") {
       setActiveTab("cocina");
+    } else if (targetStatus === "entregado") {
+      toast.success(`Pedido #${payingOrder.locator} cobrado y entregado`);
     }
 
     // Ejecutar tareas de Siigo y de Impresión en segundo plano sin bloquear el calculador
@@ -380,33 +378,33 @@ export default function Caja() {
             `Recibo - ${activeOrder.locator}`,
           );
 
-          // Agrupar productos por categoría para comandas separadas
-          const items = (activeOrder.order_items ?? []).filter(
-            (i) => i.products != null,
-          );
-
-          const categoryGroups: Record<string, OrderItem[]> = {};
-
-          items.forEach((item) => {
-            const catName = item.products?.categories?.name || "General";
-            if (!categoryGroups[catName]) categoryGroups[catName] = [];
-            categoryGroups[catName].push(item);
-          });
-
-          const categoryKeys = Object.keys(categoryGroups);
-
-          // Auto-imprimir comanda de cocina agrupada en un único diálogo
-          if (categoryKeys.length > 0) {
-            const kitchenHTMLs = categoryKeys.map((catName) =>
-              buildKitchenReceiptHTML(receiptData, categoryGroups[catName]),
+          // Imprimir comandas de cocina solo al pasar inicialmente a preparación
+          if (targetStatus === "en_preparacion") {
+            const items = (activeOrder.order_items ?? []).filter(
+              (i) => i.products != null,
             );
 
-            // Combinar todos los HTMLs interconectados por un separador de salto de página
-            const combinedKitchenHTML = kitchenHTMLs.join(
-              '<div class="print-page-break"></div>',
-            );
+            const categoryGroups: Record<string, OrderItem[]> = {};
 
-            await silentPrint(combinedKitchenHTML);
+            items.forEach((item) => {
+              const catName = item.products?.categories?.name || "General";
+              if (!categoryGroups[catName]) categoryGroups[catName] = [];
+              categoryGroups[catName].push(item);
+            });
+
+            const categoryKeys = Object.keys(categoryGroups);
+
+            if (categoryKeys.length > 0) {
+              const kitchenHTMLs = categoryKeys.map((catName) =>
+                buildKitchenReceiptHTML(receiptData, categoryGroups[catName]),
+              );
+
+              const combinedKitchenHTML = kitchenHTMLs.join(
+                '<div class="print-page-break"></div>',
+              );
+
+              await silentPrint(combinedKitchenHTML);
+            }
           }
         }
       } catch (err) {
@@ -415,6 +413,95 @@ export default function Caja() {
     })();
 
     return true;
+  };
+
+  const dispatchOrderToKitchen = async (
+    order: Order,
+    options?: { triggerSiigo?: boolean },
+  ) => {
+    if (updatingIds.has(order.id)) return;
+
+    setUpdatingIds((prev) => {
+      const next = new Set(prev);
+      next.add(order.id);
+      return next;
+    });
+
+    try {
+      const ok = await updateOrderStatus(order.id, "en_preparacion");
+      if (!ok) return;
+
+      deductStockFromOrder(order.id).catch(console.warn);
+      toast.success("Enviado a cocina");
+      setActiveTab("cocina");
+
+      const firstPayment = order.payments?.[0];
+      const unpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
+      const pMethod =
+        firstPayment?.method ?? (unpaidStoreApp ? undefined : "efectivo");
+      const pBreakdown = firstPayment
+        ? {
+            efectivo: firstPayment.amount_efectivo || 0,
+            tarjeta: firstPayment.amount_tarjeta || 0,
+            nequi: firstPayment.amount_nequi || 0,
+          }
+        : undefined;
+
+      if (
+        options?.triggerSiigo &&
+        pMethod &&
+        activeCompany?.siigo_enabled &&
+        shouldGenerateInvoice(pMethod, pBreakdown)
+      ) {
+        setSiigoOrder({
+          order,
+          method: pMethod,
+          breakdown: pBreakdown,
+        });
+      }
+
+      const receiptData: ReceiptData = {
+        order,
+        cajeroName,
+        paymentMethod: pMethod,
+        paymentReceived: pMethod ? order.total || 0 : undefined,
+        paymentChange: 0,
+        paymentBreakdown: pBreakdown,
+      };
+
+      await silentPrint(
+        buildCustomerReceiptHTML(receiptData),
+        `Recibo - ${order.locator}`,
+      );
+
+      const items = (order.order_items ?? []).filter((i) => i.products != null);
+      const categoryGroups: Record<string, OrderItem[]> = {};
+      items.forEach((item) => {
+        const catName = item.products?.categories?.name || "General";
+        if (!categoryGroups[catName]) categoryGroups[catName] = [];
+        categoryGroups[catName].push(item);
+      });
+
+      const categoryKeys = Object.keys(categoryGroups);
+      if (categoryKeys.length > 0) {
+        const kitchenHTMLs = categoryKeys.map((catName) =>
+          buildKitchenReceiptHTML(receiptData, categoryGroups[catName]),
+        );
+        await silentPrint(
+          kitchenHTMLs.join('<div class="print-page-break"></div>'),
+          `Comanda Cocina - ${order.locator}`,
+        );
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error("Error al enviar a cocina");
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(order.id);
+        return next;
+      });
+    }
   };
 
   const handleShowKitchenReceipt = (order: Order) => {
@@ -653,18 +740,9 @@ export default function Caja() {
                 </div>
               ) : (
                 confirmados.map((order) => {
-                  const previouslyPaid =
-                    order.payments?.reduce(
-                      (sum, p) =>
-                        sum +
-                        (Number(p.amount_total) ||
-                          (Number(p.amount_efectivo) || 0) +
-                            (Number(p.amount_tarjeta) || 0) +
-                            (Number(p.amount_nequi) || 0) ||
-                          0),
-                      0,
-                    ) || 0;
+                  const previouslyPaid = getOrderPaidAmount(order);
                   const isFullyPaid = previouslyPaid >= (order.total || 0);
+                  const unpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
 
                   return (
                     <OrderCard
@@ -674,100 +752,56 @@ export default function Caja() {
                         isFullyPaid ? (
                           <Button
                             className="w-full rounded-xl h-10 font-bold text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                            onClick={async () => {
-                              try {
-                                const ok = await updateOrderStatus(
-                                  order.id,
-                                  "en_preparacion",
-                                );
-                                if (!ok) return;
-
-                                deductStockFromOrder(order.id).catch(
-                                  console.warn,
-                                );
-                                toast.success("Enviado a cocina");
-                                setActiveTab("cocina");
-
-                                const pMethod =
-                                  order.payments?.[0]?.method || "efectivo";
-                                const pBreakdown = order.payments?.[0]
-                                  ? {
-                                      efectivo:
-                                        order.payments[0].amount_efectivo || 0,
-                                      tarjeta:
-                                        order.payments[0].amount_tarjeta || 0,
-                                      nequi:
-                                        order.payments[0].amount_nequi || 0,
-                                    }
-                                  : undefined;
-
-                                if (
-                                  activeCompany?.siigo_enabled &&
-                                  shouldGenerateInvoice(pMethod, pBreakdown)
-                                ) {
-                                  setSiigoOrder({
-                                    order,
-                                    method: pMethod,
-                                    breakdown: pBreakdown,
-                                  });
-                                }
-
-                                const receiptData: ReceiptData = {
-                                  order,
-                                  cajeroName,
-                                  paymentMethod: pMethod,
-                                  paymentReceived: order.total || 0,
-                                  paymentChange: 0,
-                                  paymentBreakdown: pBreakdown,
-                                };
-
-                                await silentPrint(
-                                  buildCustomerReceiptHTML(receiptData),
-                                  `Recibo - ${order.locator}`,
-                                );
-
-                                const items = (order.order_items ?? []).filter(
-                                  (i) => i.products != null,
-                                );
-                                const categoryGroups: Record<
-                                  string,
-                                  OrderItem[]
-                                > = {};
-                                items.forEach((item) => {
-                                  const catName =
-                                    item.products?.categories?.name ||
-                                    "General";
-                                  if (!categoryGroups[catName])
-                                    categoryGroups[catName] = [];
-                                  categoryGroups[catName].push(item);
-                                });
-
-                                for (const [
-                                  catName,
-                                  catItems,
-                                ] of Object.entries(categoryGroups)) {
-                                  await silentPrint(
-                                    buildKitchenReceiptHTML(
-                                      receiptData,
-                                      catItems,
-                                    ),
-                                    `Comanda ${catName} - ${order.locator}`,
-                                  );
-                                }
-                              } catch (err) {
-                                console.error(err);
-                                toast.error("Error al enviar a cocina");
-                              }
-                            }}
-                            disabled={order.isOptimistic}
+                            onClick={() =>
+                              dispatchOrderToKitchen(order, {
+                                triggerSiigo: true,
+                              })
+                            }
+                            disabled={
+                              order.isOptimistic || updatingIds.has(order.id)
+                            }
                           >
-                            {order.isOptimistic ? (
+                            {order.isOptimistic || updatingIds.has(order.id) ? (
                               <Loader2 className="size-4 mr-2 animate-spin" />
                             ) : (
                               <Check className="size-4 mr-2" />
                             )}
                             ENVIAR A COCINA
                           </Button>
+                        ) : unpaidStoreApp ? (
+                          <div className="flex flex-col gap-1.5 w-full">
+                            <Button
+                              className="w-full rounded-xl h-10 font-bold text-xs uppercase tracking-wider bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                              onClick={() =>
+                                dispatchOrderToKitchen(order, {
+                                  triggerSiigo: false,
+                                })
+                              }
+                              disabled={
+                                order.isOptimistic || updatingIds.has(order.id)
+                              }
+                            >
+                              {order.isOptimistic ||
+                              updatingIds.has(order.id) ? (
+                                <Loader2 className="size-4 mr-2 animate-spin" />
+                              ) : (
+                                <Check className="size-4 mr-2" />
+                              )}
+                              ENVIAR A COCINA
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full rounded-xl h-9 font-bold text-[11px] uppercase tracking-wider border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                              onClick={() => setPayingOrder(order)}
+                              disabled={
+                                order.isOptimistic || updatingIds.has(order.id)
+                              }
+                            >
+                              <DollarSign className="size-3.5 mr-1.5" />
+                              COBRAR Y ENVIAR
+                            </Button>
+                          </div>
                         ) : (
                           <Button
                             className="w-full rounded-xl h-10 font-bold text-xs uppercase tracking-wider bg-primary hover:bg-primary/90 text-white shadow-md shadow-primary/25 transition-all active:scale-95 flex items-center justify-center cursor-pointer group"
@@ -855,6 +889,17 @@ export default function Caja() {
                             <Printer className="size-3.5 mr-1.5 text-slate-400" />
                             Reimprimir Comanda
                           </Button>
+                          {isUnpaidPayInStoreAppOrder(order) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full rounded-xl h-8 border-amber-300 text-amber-800 bg-amber-50/70 hover:bg-amber-100 font-bold uppercase tracking-wider text-[10px] transition-all cursor-pointer"
+                              onClick={() => setPayingOrder(order)}
+                            >
+                              <DollarSign className="size-3.5 mr-1.5" />
+                              Cobrar en Caja
+                            </Button>
+                          )}
                         </div>
                       }
                     />
@@ -886,29 +931,44 @@ export default function Caja() {
                   </div>
                 </div>
               ) : (
-                listos.map((order) => (
-                  <OrderCard
-                    key={order.id}
-                    order={order}
-                    compact
-                    actions={
-                      <Button
-                        className="w-full rounded-xl h-10 font-bold uppercase tracking-wider text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
-                        onClick={() =>
-                          handleUpdateStatus(order.id, "entregado")
-                        }
-                        disabled={updatingIds.has(order.id)}
-                      >
-                        {updatingIds.has(order.id) ? (
-                          <Loader2 className="size-4 mr-2 animate-spin" />
+                listos.map((order) => {
+                  const unpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
+
+                  return (
+                    <OrderCard
+                      key={order.id}
+                      order={order}
+                      compact
+                      actions={
+                        unpaidStoreApp ? (
+                          <Button
+                            className="w-full rounded-xl h-10 font-bold uppercase tracking-wider text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-600/20 transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                            onClick={() => setPayingOrder(order)}
+                            disabled={updatingIds.has(order.id)}
+                          >
+                            <DollarSign className="size-4 mr-1.5" />
+                            COBRAR Y ENTREGAR
+                          </Button>
                         ) : (
-                          <CheckCircle className="size-4 mr-2" />
-                        )}
-                        ENTREGAR AL CLIENTE
-                      </Button>
-                    }
-                  />
-                ))
+                          <Button
+                            className="w-full rounded-xl h-10 font-bold uppercase tracking-wider text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                            onClick={() =>
+                              handleUpdateStatus(order.id, "entregado")
+                            }
+                            disabled={updatingIds.has(order.id)}
+                          >
+                            {updatingIds.has(order.id) ? (
+                              <Loader2 className="size-4 mr-2 animate-spin" />
+                            ) : (
+                              <CheckCircle className="size-4 mr-2" />
+                            )}
+                            ENTREGAR AL CLIENTE
+                          </Button>
+                        )
+                      }
+                    />
+                  );
+                })
               )}
             </div>
           </TabsContent>

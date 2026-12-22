@@ -461,6 +461,26 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
             }
           },
         )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "payments" },
+          () => {
+            try {
+              if (debounceTimeout) clearTimeout(debounceTimeout);
+              debounceTimeout = setTimeout(() => {
+                const latestStoreId = storeIdRef.current;
+                queryClient.invalidateQueries({
+                  queryKey: ["orders", user.id, latestStoreId],
+                });
+                queryClient.invalidateQueries({
+                  queryKey: ["active-orders", user.id, latestStoreId],
+                });
+              }, 250);
+            } catch (err) {
+              console.error("Error handling realtime payment:", err);
+            }
+          },
+        )
         .subscribe();
     }, 150);
 
@@ -1374,6 +1394,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         }
       }
       toast.success("Pago procesado");
+      queryClient.invalidateQueries({
+        queryKey: ["orders", userId, storeId],
+      });
       queryClient.invalidateQueries({
         queryKey: ["active-orders", userId, storeId],
       });
