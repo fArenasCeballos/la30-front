@@ -13,6 +13,8 @@ import {
 import {
   isPayInStoreAppOrder,
   isUnpaidPayInStoreAppOrder,
+  isCashOnDeliveryAppOrder,
+  isUnpaidCashOnDeliveryAppOrder,
 } from "@/lib/orderUtils";
 
 export { COMPANY_NAME, COMPANY_NIT, COMPANY_LEGAL_NAME, RECEIPT_LOGO_DATA_URL };
@@ -363,6 +365,14 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       </div>
       <div class="divider"></div>
     `;
+  } else if (isUnpaidCashOnDeliveryAppOrder(order)) {
+    paymentSection = `
+      <div class="center bold" style="font-size:12px;padding:3px 0;margin:3px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;">
+        *** PENDIENTE DE PAGO • CONTRAENTREGA ***<br/>
+        COBRAR EFECTIVO EN PUERTA AL ENTREGAR
+      </div>
+      <div class="divider"></div>
+    `;
   } else if (isUnpaidPayInStoreAppOrder(order)) {
     paymentSection = `
       <div class="center bold" style="font-size:12px;padding:3px 0;margin:3px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;">
@@ -400,7 +410,7 @@ export function buildCustomerReceiptHTML(data: ReceiptData): string {
       ${order.delivery_address ? `<div class="row"><span class="bold">Dirección:</span><span class="bold">${order.delivery_address.toUpperCase()}</span></div>` : ""}
       ${order.delivery_phone ? `<div class="row"><span class="bold">Teléfono:</span><span class="bold">${order.delivery_phone}</span></div>` : ""}
       ${driverFirstName ? `<div class="row"><span class="bold">Domiciliario:</span><span class="bold">${driverFirstName.toUpperCase()}</span></div>` : ""}
-      ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : ""}
+      ${order.is_prepaid === true ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">PAGADO EN LÍNEA (WOMPI)</span></div>` : isCashOnDeliveryAppOrder(order) ? `<div class="row"><span class="bold">Pago:</span><span class="bold" style="color:#000;">${paymentMethod || !isUnpaidCashOnDeliveryAppOrder(order) ? "CONTRAENTREGA COBRADA" : "CONTRAENTREGA (COBRAR EFECTIVO)"}</span></div>` : ""}
     `;
   } else if (isAppPickup) {
     const pickupPaymentLabel =
@@ -578,11 +588,13 @@ export function buildKitchenReceiptHTML(
       order.delivery_drivers?.first_name ||
       order.driver?.first_name;
     const driverFirstName = extractFirstName(rawDriverName);
+    const unpaidCashDelivery = isUnpaidCashOnDeliveryAppOrder(order);
 
-    if (driverFirstName) {
+    if (driverFirstName || unpaidCashDelivery) {
       deliveryInfo = `
         <div style="font-size:14px; font-weight:bold; margin-top:5px; border:2px dashed #000000; padding:5px; background:#ffffff; color:#000000;">
-          <div><strong>DOMICILIARIO:</strong> ${driverFirstName.toUpperCase()}</div>
+          ${driverFirstName ? `<div><strong>DOMICILIARIO:</strong> ${driverFirstName.toUpperCase()}</div>` : ""}
+          ${unpaidCashDelivery ? `<div style="margin-top:2px; font-size:12px;">*** CONTRAENTREGA • NO PAGADO ***</div>` : ""}
         </div>
       `;
     }

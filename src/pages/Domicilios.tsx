@@ -58,6 +58,8 @@ import {
   DollarSign,
   Bike,
   Smartphone,
+  Banknote,
+  AlertCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { OrderReceipt } from "@/components/OrderReceipt";
@@ -75,7 +77,12 @@ import { shouldGenerateInvoice } from "@/lib/siigoService";
 import { SiigoInvoiceModal } from "@/components/SiigoInvoiceModal";
 import { LiquidacionDomiciliariosView } from "@/components/LiquidacionDomiciliariosView";
 import { useQueryClient } from "@tanstack/react-query";
-import { isAppOrder, isPrepaidOrder } from "@/lib/orderUtils";
+import {
+  isAppOrder,
+  isCashOnDeliveryAppOrder,
+  isPrepaidOrder,
+  isUnpaidCashOnDeliveryAppOrder,
+} from "@/lib/orderUtils";
 
 function timeAgo(dateStr: string | undefined | null): string {
   if (!dateStr) return "--";
@@ -669,6 +676,9 @@ export default function Domicilios() {
 
   const renderDeliveryCard = (order: Order) => {
     const isUpdating = updatingIds.has(order.id);
+    const isPrepaid = isPrepaidOrder(order);
+    const isCashDelivery = isCashOnDeliveryAppOrder(order);
+    const isUnpaidCashDelivery = isUnpaidCashOnDeliveryAppOrder(order);
     const validItems = (order.order_items ?? []).filter(
       (item) => item != null && item.products != null,
     );
@@ -715,9 +725,19 @@ export default function Domicilios() {
                     Kiosko
                   </p>
                 )}
-                {isPrepaidOrder(order) && (
+                {isPrepaid && (
                   <span className="inline-flex items-center gap-1 text-[8px] font-black bg-emerald-500/15 text-emerald-700 border border-emerald-500/25 px-1.5 py-0.5 rounded-md uppercase tracking-wider">
                     <CheckCircle className="h-2.5 w-2.5" /> PAGADO WOMPI
+                  </span>
+                )}
+                {isUnpaidCashDelivery && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-red-600 text-white border border-red-700/30 px-1.5 py-0.5 rounded-md uppercase tracking-wider shadow-xs">
+                    <AlertCircle className="h-2.5 w-2.5" /> NO PAGADO • CONTRAENTREGA
+                  </span>
+                )}
+                {isCashDelivery && !isUnpaidCashDelivery && (
+                  <span className="inline-flex items-center gap-1 text-[8px] font-black bg-emerald-500/15 text-emerald-700 border border-emerald-500/25 px-1.5 py-0.5 rounded-md uppercase tracking-wider">
+                    <Banknote className="h-2.5 w-2.5" /> CONTRAENTREGA COBRADA
                   </span>
                 )}
               </div>
@@ -806,9 +826,14 @@ export default function Domicilios() {
                   Envío: {formatPrice(order.delivery_fee ?? 0)}
                 </span>
               )}
-              {isPrepaidOrder(order) && (
+              {isPrepaid && (
                 <span className="text-[7.5px] font-black text-emerald-700 bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 rounded-md uppercase tracking-wider">
                   ✓ Pagado en línea
+                </span>
+              )}
+              {isUnpaidCashDelivery && (
+                <span className="text-[7.5px] font-black text-amber-800 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.2 rounded-md uppercase tracking-wider">
+                  💵 Por cobrar efectivo en puerta
                 </span>
               )}
             </div>
@@ -949,7 +974,7 @@ export default function Domicilios() {
 
           {order.status === "listo" &&
             order.is_dispatched &&
-            (isPrepaidOrder(order) ? (
+            (isPrepaid ? (
               <button
                 className="flex-1 rounded-xl h-9 font-black uppercase tracking-widest text-[9px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50"
                 onClick={() => handleStatusChange(order.id, "entregado")}
@@ -962,14 +987,33 @@ export default function Domicilios() {
                 )}
                 ENTREGAR (PAGADO EN LÍNEA)
               </button>
+            ) : isCashDelivery && !isUnpaidCashDelivery ? (
+              <button
+                className="flex-1 rounded-xl h-9 font-black uppercase tracking-widest text-[9px] bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50"
+                onClick={() => handleStatusChange(order.id, "entregado")}
+                disabled={isUpdating}
+              >
+                {isUpdating ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <CheckCircle className="h-3.5 w-3.5" strokeWidth={3} />
+                )}
+                ENTREGAR (EFECTIVO COBRADO)
+              </button>
             ) : (
               <button
                 className="flex-1 rounded-xl h-9 font-black uppercase tracking-widest text-[9px] bg-purple-600 hover:bg-purple-700 text-white shadow-sm transition-all active:scale-95 flex items-center justify-center gap-1.5 disabled:opacity-50"
                 onClick={() => setPayingOrder(order)}
                 disabled={isUpdating}
               >
-                <CheckCircle className="h-3.5 w-3.5" strokeWidth={3} />
-                COBRAR Y ENTREGAR
+                {isUnpaidCashDelivery ? (
+                  <Banknote className="h-3.5 w-3.5" strokeWidth={2.5} />
+                ) : (
+                  <CheckCircle className="h-3.5 w-3.5" strokeWidth={3} />
+                )}
+                {isUnpaidCashDelivery
+                  ? "COBRAR EFECTIVO Y ENTREGAR"
+                  : "COBRAR Y ENTREGAR"}
               </button>
             ))}
 
@@ -1353,6 +1397,12 @@ export default function Domicilios() {
                                 <div className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full uppercase tracking-wider">
                                   <CheckCircle className="h-3 w-3" />
                                   PAGADO WOMPI
+                                </div>
+                              )}
+                              {isCashOnDeliveryAppOrder(order) && (
+                                <div className="inline-flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-500/10 border border-amber-500/25 px-3 py-1.5 rounded-full uppercase tracking-wider">
+                                  <Banknote className="h-3 w-3" />
+                                  CONTRAENTREGA EFECTIVO
                                 </div>
                               )}
                               {order.delivery_name && (

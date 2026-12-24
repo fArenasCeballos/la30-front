@@ -3,9 +3,12 @@ import {
   filterPosVisibleOrders,
   getOrderPaidAmount,
   isAppOrder,
+  isCashOnDeliveryAppOrder,
   isPayInStoreAppOrder,
   isPrepaidOrder,
   isUnpaidAppDraftOrder,
+  isUnpaidAppOrder,
+  isUnpaidCashOnDeliveryAppOrder,
   isUnpaidPayInStoreAppOrder,
 } from "../orderUtils";
 import type { Order } from "@/types";
@@ -189,5 +192,86 @@ describe("orderUtils", () => {
 
     // A POS-cancelled pay-in-store app order must remain visible in reports & closings
     expect(isUnpaidAppDraftOrder(cancelledStoreCash)).toBe(false);
+  });
+
+  it("identifies cash-on-delivery app orders across pending, dispatched, paid, and cancelled states", () => {
+    const unpaidCod = makeBaseOrder({
+      id: "app-cod-unpaid",
+      order_source: "app",
+      is_delivery: true,
+      is_dispatched: true,
+      is_prepaid: false,
+      app_payment_method: "efectivo_contraentrega",
+      status: "listo",
+      total: 48000,
+      payments: [],
+    });
+
+    const paidCod = makeBaseOrder({
+      id: "app-cod-paid",
+      order_source: "app",
+      is_delivery: true,
+      is_dispatched: true,
+      is_prepaid: false,
+      app_payment_method: "efectivo_contraentrega",
+      status: "entregado",
+      total: 48000,
+      payments: [
+        {
+          id: "pay-cod",
+          order_id: "app-cod-paid",
+          method: "efectivo",
+          amount_total: 48000,
+          amount_received: 50000,
+          amount_change: 2000,
+          amount_efectivo: 48000,
+          amount_tarjeta: 0,
+          amount_nequi: 0,
+          processed_by: "cashier-1",
+          created_at: "2026-12-24T13:00:00.000Z",
+        },
+      ] as Order["payments"],
+    });
+
+    const cancelledCod = makeBaseOrder({
+      id: "app-cod-cancelled",
+      order_source: "app",
+      is_delivery: true,
+      is_prepaid: false,
+      app_payment_method: "efectivo_contraentrega",
+      status: "cancelado",
+      total: 48000,
+      payments: [],
+    });
+
+    const wompiDraft = makeBaseOrder({
+      id: "app-wompi-draft",
+      order_source: "app",
+      is_delivery: true,
+      is_prepaid: false,
+      app_payment_method: "wompi",
+      status: "cancelado",
+      total: 48000,
+      payments: [],
+    });
+
+    expect(isCashOnDeliveryAppOrder(unpaidCod)).toBe(true);
+    expect(isUnpaidCashOnDeliveryAppOrder(unpaidCod)).toBe(true);
+    expect(isUnpaidAppOrder(unpaidCod)).toBe(true);
+    expect(isUnpaidAppDraftOrder(unpaidCod)).toBe(false);
+    expect(getOrderPaidAmount(unpaidCod)).toBe(0);
+
+    expect(isCashOnDeliveryAppOrder(paidCod)).toBe(true);
+    expect(isUnpaidCashOnDeliveryAppOrder(paidCod)).toBe(false);
+    expect(isUnpaidAppOrder(paidCod)).toBe(false);
+    expect(getOrderPaidAmount(paidCod)).toBe(48000);
+
+    // Cancelled cash-on-delivery orders stay visible (never dropped as Wompi drafts)
+    expect(isUnpaidAppDraftOrder(cancelledCod)).toBe(false);
+    expect(isUnpaidAppDraftOrder(wompiDraft)).toBe(true);
+
+    // Unpaid contraentrega orders enter POS Domicilios immediately, while unpaid Wompi drafts wait for webhook
+    const visible = filterPosVisibleOrders([unpaidCod, wompiDraft]);
+    expect(visible.map((o) => o.id)).toEqual(["app-cod-unpaid"]);
   });
 });

@@ -78,6 +78,14 @@ export function isPrepaidOrder(order: PosOrderLike | null | undefined): boolean 
   return false;
 }
 
+const CASH_ON_DELIVERY_APP_METHODS = new Set([
+  "efectivo_contraentrega",
+  "efectivo_domicilio",
+  "efectivo_puerta",
+  "contraentrega",
+  "cash_on_delivery",
+]);
+
 /**
  * Checks whether an app pickup order was explicitly created to be paid in store/cash at POS.
  */
@@ -103,10 +111,44 @@ export function isUnpaidPayInStoreAppOrder(
 }
 
 /**
+ * Checks whether an app delivery order was created to be paid in cash at the customer's door.
+ */
+export function isCashOnDeliveryAppOrder(
+  order: PosOrderLike | null | undefined,
+): boolean {
+  if (!order || !isAppOrder(order)) return false;
+  if (isPrepaidOrder(order)) return false;
+  const method = (order.app_payment_method || "").trim().toLowerCase();
+  return CASH_ON_DELIVERY_APP_METHODS.has(method);
+}
+
+/**
+ * Checks whether a cash-on-delivery app order still needs cash collection in POS.
+ */
+export function isUnpaidCashOnDeliveryAppOrder(
+  order: PosOrderLike | null | undefined,
+): boolean {
+  if (!isCashOnDeliveryAppOrder(order)) return false;
+  if (order?.status === "entregado") return false;
+  const orderTotal = Number(order?.total) || Number(order?.total_amount) || 0;
+  if (orderTotal <= 0) return false;
+  return getOrderPaidAmount(order) < orderTotal;
+}
+
+/**
+ * Checks whether an app order (pickup pay-in-store or delivery contraentrega) is still unpaid.
+ */
+export function isUnpaidAppOrder(
+  order: PosOrderLike | null | undefined,
+): boolean {
+  return isUnpaidPayInStoreAppOrder(order) || isUnpaidCashOnDeliveryAppOrder(order);
+}
+
+/**
  * Identifies mobile app checkout drafts that were created with status 'cancelado'
  * before completing Wompi payment and have no approved payment yet.
  * These drafts must remain hidden in POS, closings, and revenue reports.
- * Pay-in-store orders ('efectivo_tienda') cancelled manually in POS stay visible.
+ * Cash app orders ('efectivo_tienda', 'efectivo_contraentrega') cancelled manually in POS stay visible.
  */
 export function isUnpaidAppDraftOrder(
   order: PosOrderLike | null | undefined,
@@ -119,8 +161,13 @@ export function isUnpaidAppDraftOrder(
     source === "mobile" ||
     (!source && Boolean(order.app_customer_id));
   if (!isFromMobileApp) return false;
-  if ((order.app_payment_method || "").trim().toLowerCase() === "efectivo_tienda")
+  const appMethod = (order.app_payment_method || "").trim().toLowerCase();
+  if (
+    appMethod === "efectivo_tienda" ||
+    CASH_ON_DELIVERY_APP_METHODS.has(appMethod)
+  ) {
     return false;
+  }
   if (isPrepaidOrder(order)) return false;
   if (order.payments && order.payments.length > 0) return false;
   return true;

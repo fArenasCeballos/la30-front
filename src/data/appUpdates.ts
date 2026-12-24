@@ -29,12 +29,102 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "24 de Diciembre, 2026",
+    isoDate: "2026-12-24",
+    title: "Pago en Efectivo Contraentrega para Domicilios de la App",
+    subtitle:
+      "Los clientes ya pueden elegir pagar en efectivo al recibir su domicilio en puerta desde la30-app, con control visual de cobro pendiente y liquidación integrada en el POS.",
+    badgeText: `Contraentrega v${pkg.version}`,
+    badgeType: "emerald",
+    gradientTheme: "emerald",
+    isMajor: true,
+    summary:
+      "Se habilitó la modalidad de pago en efectivo contraentrega (efectivo_contraentrega) conectada entre la app móvil, Supabase y el módulo de Domicilios del POS. Los pedidos omiten la pasarela Wompi, ingresan de inmediato al flujo operativo con alertas claras de cobro pendiente en tarjetas, cocina y tirillas, permiten avanzar hasta En Camino y se cobran al regreso del domiciliario.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Selección de Pago en Puerta desde la30-app",
+        description:
+          "En el checkout de domicilio (v1.0.6), el cliente puede elegir entre Pago en línea (Wompi) o Efectivo contraentrega, pasando directo al seguimiento en vivo sin pasar por la pasarela.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Control de NO PAGADO y Cobro en Domicilios POS",
+        description:
+          "Cada tarjeta muestra el aviso NO PAGADO • CONTRAENTREGA desde Pendientes hasta En Camino, permite despachar al domiciliario sin cobro previo y habilita Cobrar Efectivo y Entregar al regresar a caja.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Avisos en Cocina, Tirillas Impresas y Liquidación",
+        description:
+          "Las comandas en KDS Cocina y las tirillas térmicas de cliente destacan el cobro pendiente en puerta; una vez recaudado el efectivo, se integra automáticamente en Liquidación de Domiciliarios y cierres de caja.",
+        category: "improvement",
+        highlight: true,
+      },
+      {
+        title: "Reglas de Base de Datos y Cobertura de Pruebas",
+        description:
+          "Actualización en Supabase (create_app_order y update_order_status) para exigir pago antes de cerrar como entregado, acompañada de helpers y pruebas unitarias en orderUtils.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.1.2",
+    version: "v3.1.2",
+    date: "23 de Diciembre, 2026",
+    isoDate: "2026-12-23",
+    title: "Nuevo Módulo Exclusivo de Reportería App Móvil",
+    subtitle:
+      "Analítica dedicada 100% a la operación de la app móvil: clientes registrados, consumos mensuales, Wompi, efectivo y desempeño de domiciliarios.",
+    badgeText: "Reportería App v3.1.2",
+    badgeType: "purple",
+    gradientTheme: "purple",
+    isMajor: true,
+    summary:
+      "Se incorporó la pestaña App Móvil dentro de Reportería para auditar exclusivamente los clientes y pedidos provenientes de la aplicación. Incluye resúmenes por medio de pago (Wompi, efectivo en tienda y contraentrega), ranking de clientes top y productos más vendidos, detalle por domiciliario, modal interactivo para cargas masivas y exportación a Excel.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Resumen Ejecutivo y Conciliación por Medio de Pago",
+        description:
+          "KPIs dedicados de ventas en la app, recaudo Wompi vs. descuentos, efectivo en tienda y contraentrega en puerta, con diseño suave y estados skeleton mientras consulta.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Clientes Registrados, Ranking y Consumos por Persona",
+        description:
+          "Consulta de cuentas creadas, filtros por rango de fechas o mes, ranking de quienes más compran en la app y modal de detalle individual por cliente.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Productos Más Vendidos y Pedidos por Domiciliario",
+        description:
+          "Top de productos pedidos desde la app, detalle de artículos por orden y trazabilidad de entregas realizadas por cada domiciliario.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Cargas Masivas en Modal, Exportación Excel y Estabilidad",
+        description:
+          "Modal de progreso durante consultas masivas con acceso directo al reporte finalizado, exportación completa a Excel y ajustes en Service Worker, notificaciones y React Router.",
+        category: "improvement",
+      },
+    ],
+  },
+  {
+    id: "update-v3.1.1",
+    version: "v3.1.1",
     date: "23 de Diciembre, 2026",
     isoDate: "2026-12-23",
     title: "Llegada Instantánea de Pedidos y Blindaje Realtime",
     subtitle:
       "Corrección de suscripción en tiempo real para Caja, Cocina y Domicilios, con reconexión automática y respaldo inteligente ante cortes de red.",
-    badgeText: `Sincronización v${pkg.version}`,
+    badgeText: "Sincronización v3.1.1",
     badgeType: "primary",
     gradientTheme: "ocean",
     isMajor: false,
@@ -237,7 +327,7 @@ export const APP_UPDATES: AppUpdate[] = [
     title: "Blindaje Offline & Arranque Seguro",
     subtitle:
       "Caché de sesión local, logo offline instantáneo y fail-safe de conexión para evitar bloqueos en cortes de red.",
-    badgeText: `Resiliencia v${pkg.version}`,
+    badgeText: "Resiliencia v3.0.2",
     badgeType: "emerald",
     gradientTheme: "midnight",
     isMajor: false,

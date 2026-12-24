@@ -15,7 +15,12 @@ import {
   COMPANY_LEGAL_NAME,
   RECEIPT_LOGO_DATA_URL,
 } from "@/lib/receiptUtils";
-import { isAppOrder, isUnpaidPayInStoreAppOrder } from "@/lib/orderUtils";
+import {
+  isAppOrder,
+  isCashOnDeliveryAppOrder,
+  isUnpaidCashOnDeliveryAppOrder,
+  isUnpaidPayInStoreAppOrder,
+} from "@/lib/orderUtils";
 import { useAuth } from "@/context/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
@@ -311,6 +316,16 @@ export function OrderReceipt({
               <span className="bold">{driverFirstName.toUpperCase()}</span>
             </div>
           )}
+          {isCashOnDeliveryAppOrder(order) && (
+            <div className="row">
+              <span className="bold">Pago:</span>
+              <span className="bold">
+                {paymentMethod || !isUnpaidCashOnDeliveryAppOrder(order)
+                  ? "CONTRAENTREGA COBRADA"
+                  : "CONTRAENTREGA (COBRAR EFECTIVO)"}
+              </span>
+            </div>
+          )}
         </>
       )}
 
@@ -518,6 +533,26 @@ export function OrderReceipt({
         </>
       )}
 
+      {!paymentMethod && isUnpaidCashOnDeliveryAppOrder(order) && (
+        <>
+          <div
+            className="center bold"
+            style={{
+              fontSize: "12px",
+              padding: "3px 0",
+              margin: "3px 0",
+              borderTop: "1px dashed #000",
+              borderBottom: "1px dashed #000",
+            }}
+          >
+            *** PENDIENTE DE PAGO • CONTRAENTREGA ***
+            <br />
+            COBRAR EFECTIVO EN PUERTA AL ENTREGAR
+          </div>
+          <div className="divider" />
+        </>
+      )}
+
       {!paymentMethod && isUnpaidPayInStoreAppOrder(order) && (
         <>
           <div
@@ -607,23 +642,31 @@ export function OrderReceipt({
         </div>
       )}
 
-      {order.is_delivery && driverFirstName && (
-        <div
-          style={{
-            fontSize: "14px",
-            fontWeight: "bold",
-            marginTop: "6px",
-            border: "2px dashed #000000",
-            padding: "6px",
-            background: "#ffffff",
-            color: "#000000",
-          }}
-        >
-          <div>
-            <strong>DOMICILIARIO:</strong> {driverFirstName.toUpperCase()}
+      {order.is_delivery &&
+        (driverFirstName || isUnpaidCashOnDeliveryAppOrder(order)) && (
+          <div
+            style={{
+              fontSize: "14px",
+              fontWeight: "bold",
+              marginTop: "6px",
+              border: "2px dashed #000000",
+              padding: "6px",
+              background: "#ffffff",
+              color: "#000000",
+            }}
+          >
+            {driverFirstName && (
+              <div>
+                <strong>DOMICILIARIO:</strong> {driverFirstName.toUpperCase()}
+              </div>
+            )}
+            {isUnpaidCashOnDeliveryAppOrder(order) && (
+              <div style={{ marginTop: "2px", fontSize: "12px" }}>
+                *** CONTRAENTREGA • NO PAGADO ***
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
       <div className="row" style={{ marginTop: "4px" }}>
         <span className="bold">Ticket Control</span>

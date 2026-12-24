@@ -22,6 +22,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { cn } from "@/lib/utils";
 import {
   isAppOrder,
+  isUnpaidCashOnDeliveryAppOrder,
   isUnpaidPayInStoreAppOrder,
 } from "@/lib/orderUtils";
 
@@ -135,6 +136,7 @@ export default function Cocina() {
     const allChecked =
       validItems.length > 0 && validItems.every((item) => item.is_completed);
     const unpaidStoreApp = isUnpaidPayInStoreAppOrder(order);
+    const unpaidCashDeliveryApp = isUnpaidCashOnDeliveryAppOrder(order);
 
     return (
       <div
@@ -204,9 +206,12 @@ export default function Cocina() {
                   ? `Cliente: ${order.delivery_name || (order.is_delivery ? "Domicilio" : "App")}`
                   : (order.profiles?.name || "Kiosko")}
               </span>
-              {unpaidStoreApp && (
+              {(unpaidStoreApp || unpaidCashDeliveryApp) && (
                 <span className="inline-flex items-center gap-1 text-[8px] font-black bg-red-600 text-white px-1.5 py-0.5 rounded uppercase tracking-wider mt-1 w-fit shadow-xs">
-                  <AlertCircle className="h-2.5 w-2.5 shrink-0" /> NO PAGADO • COBRAR EN TIENDA
+                  <AlertCircle className="h-2.5 w-2.5 shrink-0" />{" "}
+                  {unpaidCashDeliveryApp
+                    ? "NO PAGADO • CONTRAENTREGA (PUERTA)"
+                    : "NO PAGADO • COBRAR EN TIENDA"}
                 </span>
               )}
             </div>
