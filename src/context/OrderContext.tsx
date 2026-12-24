@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/context/AuthContext";
@@ -17,10 +18,14 @@ import { toast } from "sonner";
 
 import { getShiftStart } from "@/lib/shiftUtils";
 import { deductStockFromOrder } from "@/lib/inventoryService";
+import { filterPosVisibleOrders } from "@/lib/orderUtils";
 import {
-  filterPosVisibleOrders,
-  isUnpaidAppDraftOrder,
-} from "@/lib/orderUtils";
+  applyRealtimeOrderUpdate,
+  getRealtimeReconnectDelayMs,
+  shouldProcessStoreRealtimePayload,
+  type RealtimeOrderRow,
+  type StoreScopedPayload,
+} from "@/lib/orderRealtimeUtils";
 
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -218,6 +223,7 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
   const storeCompanyId = activeStore?.company_id;
   const userId = user?.id;
   const storeIdRef = useRef(storeId);
+  const [isRealtimeHealthy, setIsRealtimeHealthy] = useState(false);
 
   useEffect(() => {
     storeIdRef.current = storeId;
@@ -291,6 +297,10 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       }
     },
     staleTime: 1000 * 60,
+    refetchInterval: isRealtimeHealthy ? 60_000 : 10_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     enabled: !authLoading && !!user?.id,
   });
 
@@ -311,7 +321,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         if (storeId) query = query.eq("store_id", storeId);
         const { data, error } = await query;
         if (error) throw error;
-        const sanitized = sanitizeOrders((data as unknown[]) ?? []);
+        const sanitized = filterPosVisibleOrders(
+          sanitizeOrders((data as unknown[]) ?? []),
+        );
         localStorage.setItem(
           `la30_cached_active_orders_${user?.id}_${storeId}`,
           JSON.stringify(sanitized),
@@ -325,116 +337,145 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         const cached = localStorage.getItem(
           `la30_cached_active_orders_${user?.id}_${storeId}`,
         );
-        const localActive = cached ? (JSON.parse(cached) as Order[]) : [];
+        const localActive = cached
+          ? filterPosVisibleOrders(JSON.parse(cached) as Order[])
+          : [];
         const queue = getOfflineQueue();
         const pendingLocalOrders = queue.map((q) => q.order);
         return [...localActive, ...pendingLocalOrders];
       }
     },
     staleTime: 1000 * 30,
+    refetchInterval: isRealtimeHealthy ? 30_000 : 5_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
     enabled: !authLoading && !!user?.id,
   });
 
   useEffect(() => {
-    if (authLoading || !user?.id) return;
-    let debounceTimeout: ReturnType<typeof setTimeout> | null = null;
-    let ordersChannel: ReturnType<typeof supabase.channel> | null = null;
+    if (authLoading || !user?.id) {
+      setIsRealtimeHealthy(false);
+      return;
+    }
 
-    const connectTimer = setTimeout(() => {
-      ordersChannel = supabase
-        .channel("orders-realtime-speed")
+    let disposed = false;
+    let channelSeq = 0;
+    let debounceTimeout: ReturnType<typeof setTimeout> | null = null;
+    let ordersReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let paymentsReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let ordersChannel: ReturnType<typeof supabase.channel> | null = null;
+    let paymentsChannel: ReturnType<typeof supabase.channel> | null = null;
+    let ordersReconnectAttempt = 0;
+    let paymentsReconnectAttempt = 0;
+    let ordersHealthy = false;
+    let paymentsHealthy = false;
+    let hadOrdersDisconnect = false;
+
+    const scheduleInvalidate = (delayMs = 200) => {
+      if (disposed) return;
+      if (debounceTimeout) clearTimeout(debounceTimeout);
+      debounceTimeout = setTimeout(() => {
+        if (disposed) return;
+        const latestStoreId = storeIdRef.current;
+        void queryClient.invalidateQueries({
+          queryKey: ["orders", user.id, latestStoreId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["active-orders", user.id, latestStoreId],
+        });
+      }, delayMs);
+    };
+
+    const cleanupChannel = (
+      ch: ReturnType<typeof supabase.channel> | null,
+    ) => {
+      if (ch) {
+        void supabase.removeChannel(ch);
+      }
+    };
+
+    const scheduleOrdersReconnect = () => {
+      if (disposed || ordersReconnectTimer) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const delay = getRealtimeReconnectDelayMs(ordersReconnectAttempt++);
+      ordersReconnectTimer = setTimeout(() => {
+        ordersReconnectTimer = null;
+        connectOrdersChannel();
+      }, delay);
+    };
+
+    const schedulePaymentsReconnect = () => {
+      if (disposed || paymentsReconnectTimer) return;
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      const delay = getRealtimeReconnectDelayMs(paymentsReconnectAttempt++);
+      paymentsReconnectTimer = setTimeout(() => {
+        paymentsReconnectTimer = null;
+        connectPaymentsChannel();
+      }, delay);
+    };
+
+    const connectOrdersChannel = () => {
+      if (disposed) return;
+      if (ordersReconnectTimer) {
+        clearTimeout(ordersReconnectTimer);
+        ordersReconnectTimer = null;
+      }
+      const prevChannel = ordersChannel;
+      ordersChannel = null;
+      cleanupChannel(prevChannel);
+
+      const currentSeq = ++channelSeq;
+      const channel = supabase
+        .channel(`orders-realtime-speed-${user.id}-${currentSeq}`)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "orders" },
           (payload) => {
             try {
               const currentStoreId = storeIdRef.current;
-              // Ignorar eventos de órdenes pertenecientes a otra sede / empresa
-              const payloadStoreId =
-                (payload.new as { store_id?: string })?.store_id ||
-                (payload.old as { store_id?: string })?.store_id;
-              if (currentStoreId && payloadStoreId && payloadStoreId !== currentStoreId) {
+              if (
+                !shouldProcessStoreRealtimePayload(
+                  currentStoreId,
+                  payload.new as StoreScopedPayload,
+                  payload.old as StoreScopedPayload,
+                )
+              ) {
                 return;
               }
 
               if (payload.eventType === "UPDATE") {
-                const nextRow = payload.new as Partial<Order> & {
-                  id: string;
-                  status?: string;
-                };
-                const isNextDraft = isUnpaidAppDraftOrder(nextRow);
-                const isNextActive =
-                  !isNextDraft &&
-                  ["pendiente", "confirmado", "en_preparacion", "listo"].includes(
-                    String(nextRow.status || ""),
-                  );
-
+                const nextRow = payload.new as RealtimeOrderRow;
                 let needsRefetch = false;
 
                 queryClient.setQueryData(
                   ["orders", user.id, currentStoreId],
                   (old: Order[] | undefined) => {
-                    if (!old) return old;
-                    const exists = old.some((o) => o.id === nextRow.id);
-                    if (isNextDraft) {
-                      return exists
-                        ? old.filter((o) => o.id !== nextRow.id)
-                        : old;
-                    }
-                    if (!exists) {
-                      needsRefetch = true;
-                      return old;
-                    }
-                    return old.map((o) =>
-                      o.id === nextRow.id ? { ...o, ...nextRow } : o,
-                    );
+                    const res = applyRealtimeOrderUpdate(old, nextRow, {
+                      activeOnly: false,
+                    });
+                    if (res.needsRefetch) needsRefetch = true;
+                    return res.nextOrders;
                   },
                 );
                 queryClient.setQueryData(
                   ["active-orders", user.id, currentStoreId],
                   (old: Order[] | undefined) => {
-                    if (!old) return old;
-                    const exists = old.some((o) => o.id === nextRow.id);
-                    if (!isNextActive) {
-                      return exists
-                        ? old.filter((o) => o.id !== nextRow.id)
-                        : old;
-                    }
-                    if (!exists) {
-                      needsRefetch = true;
-                      return old;
-                    }
-                    return old.map((o) =>
-                      o.id === nextRow.id ? { ...o, ...nextRow } : o,
-                    );
+                    const res = applyRealtimeOrderUpdate(old, nextRow, {
+                      activeOnly: true,
+                    });
+                    if (res.needsRefetch) needsRefetch = true;
+                    return res.nextOrders;
                   },
                 );
 
-                // Si la orden pasó de borrador oculto (cancelado sin pago) a activa en cocina tras pagar Wompi,
-                // recargar para obtener order_items, products y payments completos.
+                // Si la orden pasó de borrador oculto a activa (p. ej. pago Wompi) o cambió relaciones,
+                // recargar para obtener order_items, products, drivers y payments completos.
                 if (needsRefetch) {
-                  if (debounceTimeout) clearTimeout(debounceTimeout);
-                  debounceTimeout = setTimeout(() => {
-                    const latestStoreId = storeIdRef.current;
-                    queryClient.invalidateQueries({
-                      queryKey: ["orders", user.id, latestStoreId],
-                    });
-                    queryClient.invalidateQueries({
-                      queryKey: ["active-orders", user.id, latestStoreId],
-                    });
-                  }, 250);
+                  scheduleInvalidate(200);
                 }
               } else {
-                if (debounceTimeout) clearTimeout(debounceTimeout);
-                debounceTimeout = setTimeout(() => {
-                  const latestStoreId = storeIdRef.current;
-                  queryClient.invalidateQueries({
-                    queryKey: ["orders", user.id, latestStoreId],
-                  });
-                  queryClient.invalidateQueries({
-                    queryKey: ["active-orders", user.id, latestStoreId],
-                  });
-                }, 300);
+                scheduleInvalidate(200);
               }
             } catch (err) {
               console.error("Error handling realtime order:", err);
@@ -446,50 +487,133 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
           { event: "*", schema: "public", table: "order_items" },
           () => {
             try {
-              if (debounceTimeout) clearTimeout(debounceTimeout);
-              debounceTimeout = setTimeout(() => {
-                const latestStoreId = storeIdRef.current;
-                queryClient.invalidateQueries({
-                  queryKey: ["orders", user.id, latestStoreId],
-                });
-                queryClient.invalidateQueries({
-                  queryKey: ["active-orders", user.id, latestStoreId],
-                });
-              }, 300);
+              scheduleInvalidate(200);
             } catch (err) {
               console.error("Error handling realtime order item:", err);
             }
           },
         )
+        .subscribe((status, err) => {
+          if (disposed || ordersChannel !== channel) return;
+          if (status === "SUBSCRIBED") {
+            ordersReconnectAttempt = 0;
+            ordersHealthy = true;
+            setIsRealtimeHealthy(true);
+            if (hadOrdersDisconnect) {
+              hadOrdersDisconnect = false;
+              scheduleInvalidate(50);
+            }
+          } else if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            hadOrdersDisconnect = true;
+            ordersHealthy = false;
+            setIsRealtimeHealthy(false);
+            console.warn(
+              `[Orders Realtime] Canal principal en estado ${status}:`,
+              err?.message || err || "",
+            );
+            scheduleInvalidate(100);
+            scheduleOrdersReconnect();
+          }
+        });
+
+      ordersChannel = channel;
+    };
+
+    const connectPaymentsChannel = () => {
+      if (disposed) return;
+      if (paymentsReconnectTimer) {
+        clearTimeout(paymentsReconnectTimer);
+        paymentsReconnectTimer = null;
+      }
+      const prevChannel = paymentsChannel;
+      paymentsChannel = null;
+      cleanupChannel(prevChannel);
+
+      const currentSeq = ++channelSeq;
+      // Canal aislado para payments: un fallo en esta tabla nunca tumba orders/order_items
+      const channel = supabase
+        .channel(`payments-realtime-sync-${user.id}-${currentSeq}`)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "payments" },
           () => {
             try {
-              if (debounceTimeout) clearTimeout(debounceTimeout);
-              debounceTimeout = setTimeout(() => {
-                const latestStoreId = storeIdRef.current;
-                queryClient.invalidateQueries({
-                  queryKey: ["orders", user.id, latestStoreId],
-                });
-                queryClient.invalidateQueries({
-                  queryKey: ["active-orders", user.id, latestStoreId],
-                });
-              }, 250);
+              scheduleInvalidate(250);
             } catch (err) {
               console.error("Error handling realtime payment:", err);
             }
           },
         )
-        .subscribe();
+        .subscribe((status, err) => {
+          if (disposed || paymentsChannel !== channel) return;
+          if (status === "SUBSCRIBED") {
+            paymentsReconnectAttempt = 0;
+            paymentsHealthy = true;
+          } else if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            paymentsHealthy = false;
+            console.warn(
+              `[Payments Realtime] Canal secundario en estado ${status}:`,
+              err?.message || err || "",
+            );
+            schedulePaymentsReconnect();
+          }
+        });
+
+      paymentsChannel = channel;
+    };
+
+    const handleResumeOrOnline = () => {
+      if (disposed) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+      scheduleInvalidate(50);
+
+      if (!ordersHealthy) {
+        ordersReconnectAttempt = 0;
+        connectOrdersChannel();
+      }
+      if (!paymentsHealthy) {
+        paymentsReconnectAttempt = 0;
+        connectPaymentsChannel();
+      }
+    };
+
+    const connectTimer = setTimeout(() => {
+      connectOrdersChannel();
+      connectPaymentsChannel();
     }, 150);
 
+    window.addEventListener("online", handleResumeOrOnline);
+    window.addEventListener("focus", handleResumeOrOnline);
+    document.addEventListener("visibilitychange", handleResumeOrOnline);
+
     return () => {
+      disposed = true;
       clearTimeout(connectTimer);
       if (debounceTimeout) clearTimeout(debounceTimeout);
-      if (ordersChannel) {
-        void supabase.removeChannel(ordersChannel);
-      }
+      if (ordersReconnectTimer) clearTimeout(ordersReconnectTimer);
+      if (paymentsReconnectTimer) clearTimeout(paymentsReconnectTimer);
+      window.removeEventListener("online", handleResumeOrOnline);
+      window.removeEventListener("focus", handleResumeOrOnline);
+      document.removeEventListener("visibilitychange", handleResumeOrOnline);
+      cleanupChannel(ordersChannel);
+      cleanupChannel(paymentsChannel);
+      ordersChannel = null;
+      paymentsChannel = null;
     };
   }, [queryClient, user?.id, authLoading]);
 

@@ -29,12 +29,50 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "23 de Diciembre, 2026",
+    isoDate: "2026-12-23",
+    title: "Llegada Instantánea de Pedidos y Blindaje Realtime",
+    subtitle:
+      "Corrección de suscripción en tiempo real para Caja, Cocina y Domicilios, con reconexión automática y respaldo inteligente ante cortes de red.",
+    badgeText: `Sincronización v${pkg.version}`,
+    badgeType: "primary",
+    gradientTheme: "ocean",
+    isMajor: false,
+    summary:
+      "Se resolvió el fallo que impedía la llegada automática de pedidos de meseros y de la app móvil sin recargar la página. Ahora la publicación Realtime incluye payments y categories, el canal principal de pedidos está aislado de pagos, reconecta automáticamente ante caídas y mantiene resincronización de respaldo.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Recepción Automática e Instantánea en Caja, Cocina y Domicilios",
+        description:
+          "Se habilitó public.payments y public.categories en la publicación supabase_realtime y se aisló el canal de pedidos e ítems para evitar que errores secundarios cierren la suscripción en vivo.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Reconexión Automática y Respaldo Anti-Desconexiones",
+        description:
+          "OrderContext ahora detecta estados CHANNEL_ERROR, TIMED_OUT y CLOSED con reconexión exponencial, sincronización inmediata al volver de segundo plano o recuperar red y sondeo adaptativo de seguridad.",
+        category: "improvement",
+        highlight: true,
+      },
+      {
+        title: "Mezcla Segura de Actualizaciones y Pruebas Unitarias",
+        description:
+          "Nuevos helpers puros (orderRealtimeUtils) para actualizaciones parciales, rehidratación de domiciliarios/ítems y suite de 11 pruebas unitarias verificadas con Vitest.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.1.0",
+    version: "v3.1.0",
     date: "14 de Diciembre, 2026",
     isoDate: "2026-12-14",
     title: "Horarios de la App Móvil, Blindaje Wompi y Estabilidad de Sesión",
     subtitle:
       "Configuración en vivo de horarios de la app desde Administración, verificación blindada de pagos Wompi y sesiones estables sin desconexiones.",
-    badgeText: `Horarios & Pagos v${pkg.version}`,
+    badgeText: "Horarios & Pagos v3.1.0",
     badgeType: "emerald",
     gradientTheme: "emerald",
     isMajor: true,
