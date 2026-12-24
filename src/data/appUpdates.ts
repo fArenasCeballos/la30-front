@@ -50,16 +50,16 @@ export const APP_UPDATES: AppUpdate[] = [
         highlight: true,
       },
       {
-        title: "Reconexión Automática y Respaldo Anti-Desconexiones",
+        title: "Reconexión Automática y Sincronización Cero-Desperdicio",
         description:
-          "OrderContext ahora detecta estados CHANNEL_ERROR, TIMED_OUT y CLOSED con reconexión exponencial, sincronización inmediata al volver de segundo plano o recuperar red y sondeo adaptativo de seguridad.",
+          "OrderContext ahora detecta estados CHANNEL_ERROR, TIMED_OUT y CLOSED con reconexión exponencial, actualiza en memoria estados, ítems de cocina y pagos sin recargar listas completas, ignora borradores Wompi pendientes y activa sondeo de respaldo únicamente cuando el WebSocket cae.",
         category: "improvement",
         highlight: true,
       },
       {
-        title: "Mezcla Segura de Actualizaciones y Pruebas Unitarias",
+        title: "Parcheo en Memoria y Pruebas Unitarias",
         description:
-          "Nuevos helpers puros (orderRealtimeUtils) para actualizaciones parciales, rehidratación de domiciliarios/ítems y suite de 11 pruebas unitarias verificadas con Vitest.",
+          "Nuevos helpers puros (orderRealtimeUtils) para actualizaciones parciales de órdenes, ítems y pagos, rehidratación de domiciliarios y suite de 15 pruebas unitarias verificadas con Vitest.",
         category: "system",
       },
     ],

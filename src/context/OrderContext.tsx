@@ -18,12 +18,19 @@ import { toast } from "sonner";
 
 import { getShiftStart } from "@/lib/shiftUtils";
 import { deductStockFromOrder } from "@/lib/inventoryService";
-import { filterPosVisibleOrders } from "@/lib/orderUtils";
 import {
+  filterPosVisibleOrders,
+  isUnpaidAppDraftOrder,
+} from "@/lib/orderUtils";
+import {
+  applyRealtimeOrderItemUpdate,
   applyRealtimeOrderUpdate,
+  applyRealtimePaymentChange,
   getRealtimeReconnectDelayMs,
   shouldProcessStoreRealtimePayload,
+  type RealtimeOrderItemRow,
   type RealtimeOrderRow,
+  type RealtimePaymentRow,
   type StoreScopedPayload,
 } from "@/lib/orderRealtimeUtils";
 
@@ -296,10 +303,10 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         return [];
       }
     },
-    staleTime: 1000 * 60,
-    refetchInterval: isRealtimeHealthy ? 60_000 : 10_000,
+    staleTime: 1000 * 60 * 5,
+    refetchInterval: isRealtimeHealthy ? false : 15_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     enabled: !authLoading && !!user?.id,
   });
@@ -345,10 +352,10 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         return [...localActive, ...pendingLocalOrders];
       }
     },
-    staleTime: 1000 * 30,
-    refetchInterval: isRealtimeHealthy ? 30_000 : 5_000,
+    staleTime: 1000 * 60 * 2,
+    refetchInterval: isRealtimeHealthy ? false : 5_000,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     enabled: !authLoading && !!user?.id,
   });
@@ -371,6 +378,30 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
     let ordersHealthy = false;
     let paymentsHealthy = false;
     let hadOrdersDisconnect = false;
+    let hiddenSince: number | null = null;
+    // Evita refetches innecesarios cuando la app crea borradores Wompi aún sin pagar
+    const ignoredDraftOrderIds = new Map<string, number>();
+
+    const trackIgnoredDraft = (orderId: string) => {
+      const now = Date.now();
+      ignoredDraftOrderIds.set(orderId, now);
+      if (ignoredDraftOrderIds.size > 30) {
+        for (const [id, ts] of ignoredDraftOrderIds) {
+          if (now - ts > 15_000) ignoredDraftOrderIds.delete(id);
+        }
+      }
+    };
+
+    const isRecentlyIgnoredDraft = (orderId?: string | null) => {
+      if (!orderId) return false;
+      const ts = ignoredDraftOrderIds.get(orderId);
+      if (!ts) return false;
+      if (Date.now() - ts > 15_000) {
+        ignoredDraftOrderIds.delete(orderId);
+        return false;
+      }
+      return true;
+    };
 
     const scheduleInvalidate = (delayMs = 200) => {
       if (disposed) return;
@@ -446,6 +477,9 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
 
               if (payload.eventType === "UPDATE") {
                 const nextRow = payload.new as RealtimeOrderRow;
+                if (!isUnpaidAppDraftOrder(nextRow)) {
+                  ignoredDraftOrderIds.delete(nextRow.id);
+                }
                 let needsRefetch = false;
 
                 queryClient.setQueryData(
@@ -469,11 +503,17 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
                   },
                 );
 
-                // Si la orden pasó de borrador oculto a activa (p. ej. pago Wompi) o cambió relaciones,
-                // recargar para obtener order_items, products, drivers y payments completos.
+                // Solo recargar si pasó de borrador oculto a activa o cambió relaciones (driver/items)
                 if (needsRefetch) {
                   scheduleInvalidate(200);
                 }
+              } else if (payload.eventType === "INSERT") {
+                const insertedRow = payload.new as RealtimeOrderRow;
+                if (isUnpaidAppDraftOrder(insertedRow)) {
+                  trackIgnoredDraft(insertedRow.id);
+                  return;
+                }
+                scheduleInvalidate(200);
               } else {
                 scheduleInvalidate(200);
               }
@@ -485,8 +525,43 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "order_items" },
-          () => {
+          (payload) => {
             try {
+              const itemRow = (
+                payload.eventType === "DELETE" ? payload.old : payload.new
+              ) as RealtimeOrderItemRow | null;
+              if (isRecentlyIgnoredDraft(itemRow?.order_id)) {
+                return;
+              }
+
+              if (payload.eventType === "UPDATE" && itemRow?.id) {
+                const currentStoreId = storeIdRef.current;
+                let foundInOrders = false;
+                let foundInActive = false;
+
+                queryClient.setQueryData(
+                  ["orders", user.id, currentStoreId],
+                  (old: Order[] | undefined) => {
+                    const res = applyRealtimeOrderItemUpdate(old, itemRow);
+                    foundInOrders = res.foundOrder;
+                    return res.nextOrders;
+                  },
+                );
+                queryClient.setQueryData(
+                  ["active-orders", user.id, currentStoreId],
+                  (old: Order[] | undefined) => {
+                    const res = applyRealtimeOrderItemUpdate(old, itemRow);
+                    foundInActive = res.foundOrder;
+                    return res.nextOrders;
+                  },
+                );
+
+                // Parche en memoria exitoso: 0 consultas extra cuando solo cambia is_completed en cocina
+                if (foundInOrders || foundInActive) {
+                  return;
+                }
+              }
+
               scheduleInvalidate(200);
             } catch (err) {
               console.error("Error handling realtime order item:", err);
@@ -540,9 +615,52 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "payments" },
-          () => {
+          (payload) => {
             try {
-              scheduleInvalidate(250);
+              const eventType = payload.eventType as
+                | "INSERT"
+                | "UPDATE"
+                | "DELETE";
+              const paymentRow = (
+                eventType === "DELETE" ? payload.old : payload.new
+              ) as RealtimePaymentRow | null;
+              if (!paymentRow?.id) {
+                scheduleInvalidate(250);
+                return;
+              }
+
+              const currentStoreId = storeIdRef.current;
+              let foundInOrders = false;
+              let foundInActive = false;
+
+              queryClient.setQueryData(
+                ["orders", user.id, currentStoreId],
+                (old: Order[] | undefined) => {
+                  const res = applyRealtimePaymentChange(
+                    old,
+                    paymentRow,
+                    eventType,
+                  );
+                  foundInOrders = res.foundOrder;
+                  return res.nextOrders;
+                },
+              );
+              queryClient.setQueryData(
+                ["active-orders", user.id, currentStoreId],
+                (old: Order[] | undefined) => {
+                  const res = applyRealtimePaymentChange(
+                    old,
+                    paymentRow,
+                    eventType,
+                  );
+                  foundInActive = res.foundOrder;
+                  return res.nextOrders;
+                },
+              );
+
+              if (!foundInOrders && !foundInActive) {
+                scheduleInvalidate(250);
+              }
             } catch (err) {
               console.error("Error handling realtime payment:", err);
             }
@@ -570,18 +688,34 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       paymentsChannel = channel;
     };
 
-    const handleResumeOrOnline = () => {
+    const handleOnline = () => {
       if (disposed) return;
-      if (
-        typeof document !== "undefined" &&
-        document.visibilityState === "hidden"
-      ) {
+      scheduleInvalidate(50);
+      if (!ordersHealthy) {
+        ordersReconnectAttempt = 0;
+        connectOrdersChannel();
+      }
+      if (!paymentsHealthy) {
+        paymentsReconnectAttempt = 0;
+        connectPaymentsChannel();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (disposed || typeof document === "undefined") return;
+      if (document.visibilityState === "hidden") {
+        hiddenSince = Date.now();
         return;
       }
+
+      const sleptMs = hiddenSince ? Date.now() - hiddenSince : 0;
+      hiddenSince = null;
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
 
-      scheduleInvalidate(50);
-
+      // Solo refetchear si Realtime estuvo caído o si la tablet/celular durmió >= 2 min
+      if (!ordersHealthy || sleptMs >= 120_000) {
+        scheduleInvalidate(50);
+      }
       if (!ordersHealthy) {
         ordersReconnectAttempt = 0;
         connectOrdersChannel();
@@ -597,9 +731,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       connectPaymentsChannel();
     }, 150);
 
-    window.addEventListener("online", handleResumeOrOnline);
-    window.addEventListener("focus", handleResumeOrOnline);
-    document.addEventListener("visibilitychange", handleResumeOrOnline);
+    window.addEventListener("online", handleOnline);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
       disposed = true;
@@ -607,9 +740,8 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
       if (debounceTimeout) clearTimeout(debounceTimeout);
       if (ordersReconnectTimer) clearTimeout(ordersReconnectTimer);
       if (paymentsReconnectTimer) clearTimeout(paymentsReconnectTimer);
-      window.removeEventListener("online", handleResumeOrOnline);
-      window.removeEventListener("focus", handleResumeOrOnline);
-      document.removeEventListener("visibilitychange", handleResumeOrOnline);
+      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       cleanupChannel(ordersChannel);
       cleanupChannel(paymentsChannel);
       ordersChannel = null;
@@ -1518,12 +1650,14 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
         }
       }
       toast.success("Pago procesado");
-      queryClient.invalidateQueries({
-        queryKey: ["orders", userId, storeId],
-      });
-      queryClient.invalidateQueries({
-        queryKey: ["active-orders", userId, storeId],
-      });
+      if (!targetStatus) {
+        queryClient.invalidateQueries({
+          queryKey: ["orders", userId, storeId],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ["active-orders", userId, storeId],
+        });
+      }
       return true;
     },
     [

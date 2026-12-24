@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyRealtimeOrderItemUpdate,
   applyRealtimeOrderUpdate,
+  applyRealtimePaymentChange,
   getRealtimeReconnectDelayMs,
   shouldProcessStoreRealtimePayload,
 } from "@/lib/orderRealtimeUtils";
-import type { Order } from "@/types";
+import type { Order, Payment } from "@/types";
 
 function makeOrder(overrides: Partial<Order> = {}): Order {
   return {
     id: "order-1",
     locator: "1234",
     status: "pendiente",
+    is_paid: false,
     total: 35000,
     total_amount: 35000,
     notes: null,
@@ -26,6 +29,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
         quantity: 1,
         unit_price: 35000,
         subtotal: 35000,
+        is_completed: false,
         notes: null,
         customizations: null,
         extras: null,
@@ -206,6 +210,90 @@ describe("orderRealtimeUtils", () => {
 
       expect(result.needsRefetch).toBe(false);
       expect(result.nextOrders).toEqual([]);
+    });
+  });
+
+  describe("applyRealtimeOrderItemUpdate", () => {
+    it("patches is_completed directly in memory without needing a refetch", () => {
+      const existing = [makeOrder({ id: "order-1" })];
+      const result = applyRealtimeOrderItemUpdate(existing, {
+        id: "item-1",
+        order_id: "order-1",
+        product_id: "prod-1",
+        is_completed: true,
+      });
+
+      expect(result.foundOrder).toBe(true);
+      expect(result.nextOrders?.[0]?.order_items[0]?.is_completed).toBe(true);
+    });
+
+    it("returns foundOrder=false if the parent order or item is missing or product changed", () => {
+      const existing = [makeOrder({ id: "order-1" })];
+
+      expect(
+        applyRealtimeOrderItemUpdate(existing, {
+          id: "item-1",
+          order_id: "order-unknown",
+          is_completed: true,
+        }).foundOrder,
+      ).toBe(false);
+
+      expect(
+        applyRealtimeOrderItemUpdate(existing, {
+          id: "item-1",
+          order_id: "order-1",
+          product_id: "prod-2",
+          is_completed: true,
+        }).foundOrder,
+      ).toBe(false);
+    });
+  });
+
+  describe("applyRealtimePaymentChange", () => {
+    it("appends, updates, and deletes payments in cache when order is present", () => {
+      const existing = [makeOrder({ id: "order-1", payments: [] })];
+
+      const inserted = applyRealtimePaymentChange(
+        existing,
+        {
+          id: "pay-1",
+          order_id: "order-1",
+          method: "efectivo",
+          amount_total: 35000,
+        } as Payment,
+        "INSERT",
+      );
+      expect(inserted.foundOrder).toBe(true);
+      expect(inserted.nextOrders?.[0]?.payments).toHaveLength(1);
+      expect(inserted.nextOrders?.[0]?.payments?.[0]?.amount_total).toBe(35000);
+
+      const updated = applyRealtimePaymentChange(
+        inserted.nextOrders,
+        {
+          id: "pay-1",
+          order_id: "order-1",
+          amount_total: 40000,
+        } as Payment,
+        "UPDATE",
+      );
+      expect(updated.nextOrders?.[0]?.payments?.[0]?.amount_total).toBe(40000);
+
+      const deleted = applyRealtimePaymentChange(
+        updated.nextOrders,
+        { id: "pay-1", order_id: "order-1" },
+        "DELETE",
+      );
+      expect(deleted.nextOrders?.[0]?.payments).toHaveLength(0);
+    });
+
+    it("returns foundOrder=false when parent order is not in cache", () => {
+      const existing = [makeOrder({ id: "order-1" })];
+      const result = applyRealtimePaymentChange(
+        existing,
+        { id: "pay-1", order_id: "order-999", amount_total: 10000 },
+        "INSERT",
+      );
+      expect(result.foundOrder).toBe(false);
     });
   });
 });
