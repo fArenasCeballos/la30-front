@@ -1,4 +1,4 @@
-import { isUnpaidAppDraftOrder } from "@/lib/orderUtils";
+import { isUnpaidAppDraftOrder, type PosOrderLike } from "@/lib/orderUtils";
 import type { Order } from "@/types";
 
 const ACTIVE_ORDER_STATUSES = new Set([
@@ -21,6 +21,23 @@ export type RealtimeOrderRow = Partial<Order> & {
   id: string;
   status?: string;
 };
+
+/**
+ * Merges defined fields from a Realtime row patch into an existing Order,
+ * preserving existing required properties if optional keys are omitted or undefined.
+ */
+function mergeOrderWithRealtimeRow(
+  existing: Order,
+  nextRow: RealtimeOrderRow,
+): Order {
+  const merged: Record<string, unknown> = { ...existing };
+  for (const [key, value] of Object.entries(nextRow)) {
+    if (value !== undefined) {
+      merged[key] = value;
+    }
+  }
+  return merged as unknown as Order;
+}
 
 /**
  * Checks whether a Postgres Realtime payload belongs to the active store,
@@ -57,13 +74,17 @@ export function applyRealtimeOrderUpdate(
   const existingIndex = cachedOrders
     ? cachedOrders.findIndex((o) => o.id === nextRow.id)
     : -1;
-  const existing = existingIndex >= 0 && cachedOrders ? cachedOrders[existingIndex] : undefined;
+  const existing =
+    existingIndex >= 0 && cachedOrders ? cachedOrders[existingIndex] : undefined;
 
-  const mergedCandidate = existing ? { ...existing, ...nextRow } : nextRow;
-  const isNextDraft = isUnpaidAppDraftOrder(mergedCandidate);
+  const mergedOrder = existing
+    ? mergeOrderWithRealtimeRow(existing, nextRow)
+    : null;
+  const filterCandidate: PosOrderLike = mergedOrder ?? nextRow;
+  const isNextDraft = isUnpaidAppDraftOrder(filterCandidate);
   const isNextActive =
     !isNextDraft &&
-    ACTIVE_ORDER_STATUSES.has(String(mergedCandidate.status || ""));
+    ACTIVE_ORDER_STATUSES.has(String(filterCandidate.status || ""));
   const shouldInclude = options.activeOnly ? isNextActive : !isNextDraft;
 
   if (!cachedOrders) {
@@ -82,7 +103,7 @@ export function applyRealtimeOrderUpdate(
     };
   }
 
-  if (!existing) {
+  if (!existing || !mergedOrder) {
     return {
       nextOrders: cachedOrders,
       needsRefetch: true,
@@ -95,8 +116,8 @@ export function applyRealtimeOrderUpdate(
   const missingItems =
     !existing.order_items || existing.order_items.length === 0;
 
-  const nextOrders = cachedOrders.map((o, idx) =>
-    idx === existingIndex ? mergedCandidate : o,
+  const nextOrders: Order[] = cachedOrders.map((o, idx) =>
+    idx === existingIndex ? mergedOrder : o,
   );
 
   return {
