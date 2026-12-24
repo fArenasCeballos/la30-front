@@ -30,6 +30,7 @@ import { CashTab } from "@/components/reporteria/CashTab";
 import { StaffTab } from "@/components/reporteria/StaffTab";
 import { AuditTab, type ReportOrder } from "@/components/reporteria/AuditTab";
 import { ProductStaffTab } from "@/components/reporteria/ProductStaffTab";
+import { AppMovilTab } from "@/components/reporteria/AppMovilTab";
 import type { DetailedSaleItem } from "@/lib/detailedSalesReportUtils";
 import { Loader2 } from "lucide-react";
 
@@ -168,6 +169,7 @@ export default function Reporteria() {
   const [page, setPage] = useState<number>(0);
   const PAGE_SIZE = 50;
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [appExportRequestKey, setAppExportRequestKey] = useState<number>(0);
 
   const canChangeStore = user?.role === "admin";
 
@@ -221,7 +223,7 @@ export default function Reporteria() {
       if (error) throw error;
       return data as unknown as ReportStatsData;
     },
-    enabled: !!user && !!shiftRange,
+    enabled: !!user && !!shiftRange && activeTab !== "app-movil",
   });
 
   // ── Paged Orders Query ─────────────────────────────────────────────────────────
@@ -283,7 +285,7 @@ export default function Reporteria() {
         count: Math.max(0, (count ?? 0) - (rawOrders.length - visibleOrders.length)),
       };
     },
-    enabled: !!user && !!shiftRange,
+    enabled: !!user && !!shiftRange && activeTab !== "app-movil",
   });
 
   // ── Derived State ────────────────────────────────────────────────────────────
@@ -510,7 +512,7 @@ export default function Reporteria() {
         (data as unknown as DetailedOrderRow[]) || [],
       );
     },
-    enabled: !!user && !!shiftRange,
+    enabled: !!user && !!shiftRange && activeTab === "productos-meseros",
     staleTime: 1000 * 60 * 2,
   });
 
@@ -898,9 +900,26 @@ export default function Reporteria() {
     }
   };
 
+  const appPeriodLabel = useMemo(() => {
+    if (activeQuick) return activeQuick;
+    if (!dateRange?.from) return "Rango seleccionado";
+    return dateRange.to
+      ? `${format(dateRange.from, "d MMM yyyy", { locale: es })} - ${format(dateRange.to, "d MMM yyyy", { locale: es })}`
+      : format(dateRange.from, "d MMM yyyy", { locale: es });
+  }, [activeQuick, dateRange]);
+
+  const appTargetStoreId =
+    selectedStoreId !== "all"
+      ? selectedStoreId
+      : stores.length === 1
+        ? stores[0].id
+        : null;
+
   return (
     <div className="min-h-[calc(100dvh-3.5rem)] bg-slate-50/50 flex flex-col">
-      <ReportLoadingModal isLoading={isLoading && isMultiDay} />
+      <ReportLoadingModal
+        isLoading={activeTab !== "app-movil" && isLoading && isMultiDay}
+      />
 
       {/* ── Docking Header with Filter Controls & Segmented Navigation ── */}
       <ReportHeader
@@ -920,14 +939,30 @@ export default function Reporteria() {
         selectedStoreId={selectedStoreId}
         onStoreChange={handleStoreChange}
         canChangeStore={canChangeStore}
-        onExportExcel={exportToExcel}
+        onExportExcel={() => {
+          if (activeTab === "app-movil") {
+            setAppExportRequestKey((prev) => prev + 1);
+            return;
+          }
+          void exportToExcel();
+        }}
         isExporting={isExporting}
         totalOrdersCount={pagedOrdersResponse.count}
       />
 
       {/* ── Main Tab Content ── */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-6">
-        {isStatsLoading && !reportStatsRaw ? (
+        {activeTab === "app-movil" && shiftRange ? (
+          <AppMovilTab
+            startIso={shiftRange.from.toISOString()}
+            endIso={shiftRange.to.toISOString()}
+            storeId={appTargetStoreId}
+            companyId={activeCompany?.id ?? null}
+            storeName={selectedStoreName}
+            periodLabel={appPeriodLabel}
+            exportRequestKey={appExportRequestKey}
+          />
+        ) : isStatsLoading && !reportStatsRaw ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-slate-400">
             <Loader2 className="size-8 animate-spin text-teal-600" />
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500">

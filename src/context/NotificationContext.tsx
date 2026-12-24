@@ -219,17 +219,19 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const markAllRead = useCallback(async () => {
     if (!user?.id) return;
     if (activeCompany?.id) {
+      // La columna real en PostgreSQL es "read" (legacy database.types.ts conserva "is_read")
       await supabase
         .from("notifications")
-        .update({ is_read: true })
+        .update({ read: true } as never)
         .eq("user_id", user.id)
-        .eq("company_id", activeCompany.id);
+        .eq("company_id", activeCompany.id)
+        .eq("read", false);
     } else {
       await supabase.rpc("mark_notifications_read");
     }
     queryClient.setQueryData(['notifications', user?.id, activeCompany?.id], (old: Notification[] | undefined) => {
       if (!old) return old;
-      return old.map(n => ({ ...n, read: true, is_read: true }));
+      return old.map(n => ({ ...n, read: true }));
     });
   }, [queryClient, user, activeCompany]);
 
@@ -237,10 +239,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (!user?.id) return;
     queryClient.setQueryData(['notifications', user?.id, activeCompany?.id], (old: Notification[] | undefined) => {
       if (!old) return old;
-      return old.map(n => n.id === id ? { ...n, read: true, is_read: true } : n);
+      return old.map(n => n.id === id ? { ...n, read: true } : n);
     });
     try {
-      await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+      await supabase.from("notifications").update({ read: true } as never).eq("id", id);
     } catch (err) {
       console.error("Error marking notification as read:", err);
     }

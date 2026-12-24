@@ -1629,12 +1629,11 @@ export function OrderProvider({ children }: { children: React.ReactNode }) {
                   const { error } = await supabase
                     .from("notifications")
                     .insert({
-                      title: `Stock Mínimo Alcanzado${storeTag}`,
-                      message: `El insumo ${materialName} se está quedando sin stock en ${storeName || "la tienda"} tras un pedido reciente.`,
+                      message: `⚠️ Stock Mínimo Alcanzado${storeTag}: El insumo ${materialName} se está quedando sin stock en ${storeName || "la tienda"} tras un pedido reciente.`,
                       type: "warning",
                       user_id: userId,
                       company_id: storeCompanyId || null,
-                    });
+                    } as never);
                   if (error) {
                     console.error(
                       "Error creating low stock notification",

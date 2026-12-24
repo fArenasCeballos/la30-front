@@ -9,6 +9,7 @@ import {
   Store as StoreIcon,
   Loader2,
   UtensilsCrossed,
+  Smartphone,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,6 +85,7 @@ export function ReportHeader({
     { id: "meseros", label: "Personal", icon: Award },
     { id: "productos-meseros", label: "Productos & Meseros", icon: UtensilsCrossed },
     { id: "detalle", label: "Auditoría", icon: ListChecks, count: totalOrdersCount },
+    { id: "app-movil", label: "App Móvil", icon: Smartphone },
   ];
 
   const dateRangeLabel = dateRange?.from
@@ -147,7 +149,7 @@ export function ReportHeader({
               ) : (
                 <Download className="size-3.5" />
               )}
-              <span>Exportar Excel</span>
+              <span>{activeTab === "app-movil" ? "Exportar Excel App" : "Exportar Excel"}</span>
             </Button>
           </div>
         </div>
@@ -230,7 +232,7 @@ export function ReportHeader({
             )}
 
             {/* Channel Filter (Caja vs Domicilio) */}
-            {isDomiciliosStore && (
+            {activeTab !== "app-movil" && isDomiciliosStore && (
               <Select value={typeFilter} onValueChange={(v: "all" | "caja" | "delivery") => onTypeFilterChange(v)}>
                 <SelectTrigger className="h-8 text-xs font-bold bg-white border-slate-200 rounded-xl px-2.5 gap-1.5 shrink-0">
                   <Filter className="size-3.5 text-slate-400 shrink-0" />
@@ -251,35 +253,37 @@ export function ReportHeader({
             )}
 
             {/* Order Status Filter */}
-            <Select
-              value={statusFilter}
-              onValueChange={(v) => onStatusFilterChange(v as OrderStatus | "all")}
-            >
-              <SelectTrigger className="h-8 text-xs font-bold bg-white border-slate-200 rounded-xl px-2.5 gap-1.5 shrink-0">
-                <Filter className="size-3.5 text-slate-400 shrink-0" />
-                <SelectValue placeholder="Estado" />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl">
-                <SelectItem value="all" className="text-xs font-bold">
-                  Todos los Estados
-                </SelectItem>
-                <SelectItem value="entregado" className="text-xs font-medium">
-                  Entregados
-                </SelectItem>
-                <SelectItem value="listo" className="text-xs font-medium">
-                  Listos
-                </SelectItem>
-                <SelectItem value="en_preparacion" className="text-xs font-medium">
-                  En Preparación
-                </SelectItem>
-                <SelectItem value="pendiente" className="text-xs font-medium">
-                  Pendientes
-                </SelectItem>
-                <SelectItem value="cancelado" className="text-xs font-medium">
-                  Cancelados
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            {activeTab !== "app-movil" && (
+              <Select
+                value={statusFilter}
+                onValueChange={(v) => onStatusFilterChange(v as OrderStatus | "all")}
+              >
+                <SelectTrigger className="h-8 text-xs font-bold bg-white border-slate-200 rounded-xl px-2.5 gap-1.5 shrink-0">
+                  <Filter className="size-3.5 text-slate-400 shrink-0" />
+                  <SelectValue placeholder="Estado" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  <SelectItem value="all" className="text-xs font-bold">
+                    Todos los Estados
+                  </SelectItem>
+                  <SelectItem value="entregado" className="text-xs font-medium">
+                    Entregados
+                  </SelectItem>
+                  <SelectItem value="listo" className="text-xs font-medium">
+                    Listos
+                  </SelectItem>
+                  <SelectItem value="en_preparacion" className="text-xs font-medium">
+                    En Preparación
+                  </SelectItem>
+                  <SelectItem value="pendiente" className="text-xs font-medium">
+                    Pendientes
+                  </SelectItem>
+                  <SelectItem value="cancelado" className="text-xs font-medium">
+                    Cancelados
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
         </div>
       </div>
