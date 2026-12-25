@@ -57,6 +57,7 @@ export interface PqrsTicket {
   last_message_preview: string | null;
   last_message_at: string;
   last_message_by: string | null;
+  last_message_read_at: string | null;
   unread_by_super_admin: boolean;
   unread_by_participant: boolean;
   created_at: string;

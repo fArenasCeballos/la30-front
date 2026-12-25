@@ -281,6 +281,65 @@ export function isTicketUnreadForUser(
   );
 }
 
+export interface OutgoingTicketReadState {
+  isOutgoing: boolean;
+  isReadByRecipient: boolean;
+  readAt: string | null;
+  targetRecipientId: string;
+}
+
+/**
+ * Determina para un hilo PQRS si el último mensaje fue enviado por el usuario actual
+ * y si el destinatario ya lo abrió/leyó o todavía no lo ha visto.
+ */
+export function getOutgoingTicketReadState(
+  ticket: Pick<
+    PqrsTicket,
+    | "last_message_by"
+    | "last_message_read_at"
+    | "unread_by_super_admin"
+    | "unread_by_participant"
+    | "participant_admin_id"
+    | "recipient_id"
+  >,
+  user: Pick<User, "id" | "email" | "role" | "is_active"> | null | undefined,
+): OutgoingTicketReadState {
+  if (!user || ticket.last_message_by !== user.id) {
+    return {
+      isOutgoing: false,
+      isReadByRecipient: false,
+      readAt: null,
+      targetRecipientId: ticket.recipient_id,
+    };
+  }
+
+  const isSuper = isPqrsSuperAdminUser(user);
+  const targetRecipientId = isSuper
+    ? ticket.participant_admin_id
+    : PQRS_SUPER_ADMIN_ID;
+
+  // Si el remitente y el destinatario son la misma cuenta (ej. auto-reporte del Super Admin)
+  if (targetRecipientId === user.id) {
+    return {
+      isOutgoing: false,
+      isReadByRecipient: true,
+      readAt: ticket.last_message_read_at,
+      targetRecipientId,
+    };
+  }
+
+  const isUnread = isSuper
+    ? Boolean(ticket.unread_by_participant)
+    : Boolean(ticket.unread_by_super_admin);
+
+  return {
+    isOutgoing: true,
+    isReadByRecipient: Boolean(ticket.last_message_read_at) || !isUnread,
+    readAt: ticket.last_message_read_at,
+    targetRecipientId,
+  };
+}
+
 export function getPqrsModuleMeta(moduleKey?: string | null): PqrsModuleOption {
   return (
     PQRS_MODULES.find((m) => m.key === moduleKey) ??
