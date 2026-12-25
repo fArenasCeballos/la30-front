@@ -16,8 +16,11 @@ import {
 import {
   ArrowLeft,
   Camera,
+  Check,
+  CheckCheck,
   ChevronDown,
   ChevronUp,
+  EyeOff,
   ImagePlus,
   Loader2,
   Lock,
@@ -30,7 +33,9 @@ import { useAuth } from "@/context/AuthContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import { fetchPqrsMessages } from "@/lib/pqrsService";
 import {
+  getOutgoingTicketReadState,
   getPqrsModuleMeta,
+  isTicketUnreadForUser,
   PQRS_PRIORITY_META,
   PQRS_STATUS_META,
   PQRS_TYPE_META,
@@ -77,11 +82,36 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
     staleTime: 15_000,
   });
 
-  // Marcar como leído al abrir el hilo o cuando llegan mensajes nuevos dirigidos al usuario
+  // Marcar como leído solo cuando la pestaña está visible y hay mensajes sin leer para el usuario
   useEffect(() => {
-    if (!ticket.id) return;
-    void markTicketRead(ticket.id);
-  }, [ticket.id, messages.length, markTicketRead]);
+    if (!ticket.id || !user?.id) return;
+
+    const hasUnreadIncoming =
+      isTicketUnreadForUser(ticket, user) ||
+      messages.some(
+        (m) =>
+          m.recipient_id === user.id &&
+          m.sender_id !== user.id &&
+          !m.read_at,
+      );
+
+    if (!hasUnreadIncoming) return;
+
+    const markIfVisible = () => {
+      if (
+        typeof document === "undefined" ||
+        document.visibilityState === "visible"
+      ) {
+        void markTicketRead(ticket.id);
+      }
+    };
+
+    markIfVisible();
+    document.addEventListener("visibilitychange", markIfVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", markIfVisible);
+    };
+  }, [ticket, user, messages, markTicketRead]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -91,6 +121,7 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
   const typeMeta = PQRS_TYPE_META[ticket.pqrs_type];
   const statusMeta = PQRS_STATUS_META[ticket.status];
   const priorityMeta = PQRS_PRIORITY_META[ticket.priority];
+  const outgoingReadState = getOutgoingTicketReadState(ticket, user);
 
   const counterpartName = isSuperAdmin
     ? getContactNameById(ticket.participant_admin_id)
@@ -251,12 +282,39 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
               <h2 className="text-sm sm:text-base font-extrabold text-slate-900 leading-snug">
                 {ticket.subject}
               </h2>
-              <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
                 <Lock className="size-3 text-teal-600 shrink-0" />
                 <span>
                   Conversación privada con{" "}
                   <strong className="text-slate-700">{counterpartName}</strong>
                 </span>
+                {outgoingReadState.isOutgoing && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ml-1",
+                      outgoingReadState.isReadByRecipient
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                        : "bg-amber-50 text-amber-700 border-amber-200/80",
+                    )}
+                  >
+                    {outgoingReadState.isReadByRecipient ? (
+                      <>
+                        <CheckCheck className="size-3" />
+                        <span>
+                          Visto por {counterpartName}
+                          {outgoingReadState.readAt
+                            ? ` · ${format(new Date(outgoingReadState.readAt), "dd MMM HH:mm", { locale: es })}`
+                            : ""}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="size-3" />
+                        <span>{counterpartName} todavía no ha visto el último mensaje</span>
+                      </>
+                    )}
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -398,6 +456,29 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
                     </div>
                   )}
                 </div>
+
+                {isMine && msg.sender_id !== msg.recipient_id && (
+                  <div className="flex items-center gap-1 px-1 mt-1 text-[10px] font-medium">
+                    {msg.read_at ? (
+                      <span className="inline-flex items-center gap-1 text-emerald-700">
+                        <CheckCheck className="size-3.5" />
+                        <span>
+                          Leído por {counterpartName} ·{" "}
+                          {format(new Date(msg.read_at), "dd MMM HH:mm", {
+                            locale: es,
+                          })}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-amber-700/90">
+                        <Check className="size-3.5" />
+                        <span>
+                          Enviado · {counterpartName} aún no lo ha visto
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })

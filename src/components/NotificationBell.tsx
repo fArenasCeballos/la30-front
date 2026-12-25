@@ -4,7 +4,11 @@ import { toast } from "sonner";
 import { useNotifications } from "@/context/NotificationContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import { useAuth } from "@/context/AuthContext";
-import { isTicketUnreadForUser, PQRS_STATUS_META } from "@/lib/pqrsConstants";
+import {
+  getOutgoingTicketReadState,
+  isTicketUnreadForUser,
+  PQRS_STATUS_META,
+} from "@/lib/pqrsConstants";
 import {
   Bell,
   Check,
@@ -568,6 +572,10 @@ export function NotificationBell({
               ) : (
                 mailboxTickets.map((ticket) => {
                   const isUnread = isTicketUnreadForUser(ticket, user);
+                  const outgoingState = getOutgoingTicketReadState(
+                    ticket,
+                    user,
+                  );
                   const counterpart = isSuperAdmin
                     ? getContactNameById(ticket.participant_admin_id)
                     : "Andrés Felipe Arenas";
@@ -622,6 +630,34 @@ export function NotificationBell({
                         <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed">
                           {ticket.last_message_preview}
                         </p>
+                      )}
+
+                      {outgoingState.isOutgoing && (
+                        <div
+                          className={cn(
+                            "flex items-center gap-1 text-[10px] font-semibold",
+                            outgoingState.isReadByRecipient
+                              ? "text-emerald-700"
+                              : "text-amber-700",
+                          )}
+                        >
+                          {outgoingState.isReadByRecipient ? (
+                            <>
+                              <CheckCheck className="size-3 shrink-0" />
+                              <span>
+                                Leído por {counterpart}
+                                {outgoingState.readAt
+                                  ? ` · ${formatNotifTime(outgoingState.readAt)}`
+                                  : ""}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="size-3 shrink-0" />
+                              <span>{counterpart} todavía no lo ha visto</span>
+                            </>
+                          )}
+                        </div>
                       )}
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">

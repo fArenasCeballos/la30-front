@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Check,
+  CheckCheck,
   Inbox,
   Lock,
   MessageSquareHeart,
@@ -26,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import {
+  getOutgoingTicketReadState,
   isTicketUnreadForUser,
   PQRS_STATUS_META,
   PQRS_TYPE_META,
@@ -57,7 +60,9 @@ export default function Pqrs() {
   );
   const [composerMode, setComposerMode] = useState<boolean>(newFromUrl);
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | PqrsStatus>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "unseen_outgoing" | PqrsStatus
+  >("all");
   const [participantFilter, setParticipantFilter] = useState<string>("all");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -73,7 +78,12 @@ export default function Pqrs() {
   const filteredTickets = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return tickets.filter((t) => {
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (statusFilter === "unseen_outgoing") {
+        const outState = getOutgoingTicketReadState(t, user);
+        if (!outState.isOutgoing || outState.isReadByRecipient) return false;
+      } else if (statusFilter !== "all" && t.status !== statusFilter) {
+        return false;
+      }
       if (
         isSuperAdmin &&
         participantFilter !== "all" &&
@@ -100,6 +110,7 @@ export default function Pqrs() {
     isSuperAdmin,
     participantFilter,
     getContactNameById,
+    user,
   ]);
 
   const selectedTicket: PqrsTicket | null = useMemo(() => {
@@ -238,23 +249,33 @@ export default function Pqrs() {
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {(["all", "abierto", "en_revision", "resuelto"] as const).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStatusFilter(st)}
-                    className={cn(
-                      "px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer",
-                      statusFilter === st
-                        ? "bg-teal-600 text-white"
-                        : "bg-slate-100 text-slate-600 hover:bg-slate-200/70",
-                    )}
-                  >
-                    {st === "all" ? "Todos" : PQRS_STATUS_META[st].label}
-                  </button>
-                ),
-              )}
+              {(
+                [
+                  "all",
+                  "unseen_outgoing",
+                  "abierto",
+                  "en_revision",
+                  "resuelto",
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer",
+                    statusFilter === st
+                      ? "bg-teal-600 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/70",
+                  )}
+                >
+                  {st === "all"
+                    ? "Todos"
+                    : st === "unseen_outgoing"
+                      ? "Sin ver"
+                      : PQRS_STATUS_META[st].label}
+                </button>
+              ))}
             </div>
 
             {isSuperAdmin && otherAdminContacts.length > 0 && (
@@ -303,6 +324,7 @@ export default function Pqrs() {
             ) : (
               filteredTickets.map((ticket) => {
                 const unread = isTicketUnreadForUser(ticket, user);
+                const outgoingState = getOutgoingTicketReadState(ticket, user);
                 const isSelected =
                   !composerMode && selectedTicket?.id === ticket.id;
                 const statusMeta = PQRS_STATUS_META[ticket.status];
@@ -372,12 +394,37 @@ export default function Pqrs() {
                       </p>
                     )}
 
-                    <p className="text-[10px] text-slate-400">
-                      {formatDistanceToNow(new Date(ticket.last_message_at), {
-                        addSuffix: true,
-                        locale: es,
-                      })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[10px] text-slate-400">
+                        {formatDistanceToNow(new Date(ticket.last_message_at), {
+                          addSuffix: true,
+                          locale: es,
+                        })}
+                      </span>
+
+                      {outgoingState.isOutgoing && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 text-[10px] font-semibold shrink-0",
+                            outgoingState.isReadByRecipient
+                              ? "text-emerald-700"
+                              : "text-amber-700",
+                          )}
+                        >
+                          {outgoingState.isReadByRecipient ? (
+                            <>
+                              <CheckCheck className="size-3" />
+                              <span>Visto</span>
+                            </>
+                          ) : (
+                            <>
+                              <Check className="size-3" />
+                              <span>Sin abrir</span>
+                            </>
+                          )}
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })

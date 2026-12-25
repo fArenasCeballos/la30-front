@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import {
   canAccessPqrs,
   canSeePqrsPromoBanner,
+  getOutgoingTicketReadState,
   inferModuleFromLocation,
   isPqrsSuperAdminUser,
   isTicketUnreadForUser,
@@ -155,6 +156,7 @@ describe("pqrsConstants & access control", () => {
       last_message_preview: "Hola",
       last_message_at: "2026-12-25T05:00:00.000Z",
       last_message_by: saraCarmona.id,
+      last_message_read_at: null,
       unread_by_super_admin: true,
       unread_by_participant: false,
       created_at: "2026-12-25T05:00:00.000Z",
@@ -165,8 +167,28 @@ describe("pqrsConstants & access control", () => {
     expect(isTicketUnreadForUser(ticket, saraCarmona)).toBe(false);
     expect(isTicketUnreadForUser(ticket, otherLa30Admin)).toBe(false);
 
+    // Remitente ve que el destinatario aún no ha abierto su mensaje
+    const saraUnseen = getOutgoingTicketReadState(ticket, saraCarmona);
+    expect(saraUnseen.isOutgoing).toBe(true);
+    expect(saraUnseen.isReadByRecipient).toBe(false);
+    expect(saraUnseen.readAt).toBeNull();
+
+    // Cuando Andrés abre el hilo
+    const openedByAndres: PqrsTicket = {
+      ...ticket,
+      unread_by_super_admin: false,
+      last_message_read_at: "2026-12-25T05:05:00.000Z",
+    };
+    const saraSeen = getOutgoingTicketReadState(openedByAndres, saraCarmona);
+    expect(saraSeen.isOutgoing).toBe(true);
+    expect(saraSeen.isReadByRecipient).toBe(true);
+    expect(saraSeen.readAt).toBe("2026-12-25T05:05:00.000Z");
+
+    // Cuando Andrés responde a Sara
     const afterSuperAdminReply: PqrsTicket = {
       ...ticket,
+      last_message_by: andres.id,
+      last_message_read_at: null,
       unread_by_super_admin: false,
       unread_by_participant: true,
     };
@@ -174,6 +196,23 @@ describe("pqrsConstants & access control", () => {
     expect(isTicketUnreadForUser(afterSuperAdminReply, andres)).toBe(false);
     expect(isTicketUnreadForUser(afterSuperAdminReply, saraCarmona)).toBe(true);
     expect(isTicketUnreadForUser(afterSuperAdminReply, saraMadrid)).toBe(false);
+
+    const andresUnseen = getOutgoingTicketReadState(
+      afterSuperAdminReply,
+      andres,
+    );
+    expect(andresUnseen.isOutgoing).toBe(true);
+    expect(andresUnseen.isReadByRecipient).toBe(false);
+
+    const afterSaraReadReply: PqrsTicket = {
+      ...afterSuperAdminReply,
+      unread_by_participant: false,
+      last_message_read_at: "2026-12-25T05:10:00.000Z",
+    };
+    const andresSeen = getOutgoingTicketReadState(afterSaraReadReply, andres);
+    expect(andresSeen.isOutgoing).toBe(true);
+    expect(andresSeen.isReadByRecipient).toBe(true);
+    expect(andresSeen.readAt).toBe("2026-12-25T05:10:00.000Z");
   });
 });
 

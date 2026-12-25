@@ -194,11 +194,28 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
         .on(
           "postgres_changes",
           {
-            event: "INSERT",
+            event: "*",
             schema: "public",
             table: "pqrs_messages",
           },
           (payload) => {
+            if (payload.eventType === "UPDATE") {
+              const updatedMsg = payload.new as PqrsMessage;
+              if (!updatedMsg?.id) return;
+
+              queryClient.setQueryData(
+                ["pqrs-messages", updatedMsg.ticket_id],
+                (old: PqrsMessage[] | undefined) => {
+                  if (!old) return old;
+                  return old.map((m) =>
+                    m.id === updatedMsg.id ? { ...m, ...updatedMsg } : m,
+                  );
+                },
+              );
+              return;
+            }
+
+            if (payload.eventType !== "INSERT") return;
             const incomingMsg = payload.new as PqrsMessage;
             if (!incomingMsg?.id) return;
 
@@ -365,15 +382,47 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
     async (ticketId: string) => {
       if (!user?.id) return;
 
+      const nowIso = new Date().toISOString();
+
       queryClient.setQueryData(
         ticketsQueryKey,
         (old: PqrsTicket[] | undefined) => {
           if (!old) return old;
           return old.map((t) => {
             if (t.id !== ticketId) return t;
-            return isSuperAdmin
-              ? { ...t, unread_by_super_admin: false }
-              : { ...t, unread_by_participant: false };
+            const shouldStampReadAt =
+              t.last_message_by &&
+              t.last_message_by !== user.id &&
+              !t.last_message_read_at;
+            return {
+              ...t,
+              last_message_read_at: shouldStampReadAt
+                ? nowIso
+                : t.last_message_read_at,
+              unread_by_super_admin: isSuperAdmin
+                ? false
+                : t.unread_by_super_admin,
+              unread_by_participant: !isSuperAdmin
+                ? false
+                : t.unread_by_participant,
+            };
+          });
+        },
+      );
+
+      queryClient.setQueryData(
+        ["pqrs-messages", ticketId],
+        (old: PqrsMessage[] | undefined) => {
+          if (!old) return old;
+          return old.map((m) => {
+            if (
+              m.recipient_id === user.id &&
+              m.sender_id !== user.id &&
+              !m.read_at
+            ) {
+              return { ...m, read_at: nowIso };
+            }
+            return m;
           });
         },
       );
@@ -384,7 +433,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
         console.warn("No se pudo marcar lectura de ticket PQRS:", err);
       }
     },
-    [user?.id, queryClient, ticketsQueryKey, isSuperAdmin],
+    [user, queryClient, ticketsQueryKey, isSuperAdmin],
   );
 
   const updateTicketStatus = useCallback(
