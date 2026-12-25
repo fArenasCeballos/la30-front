@@ -240,3 +240,18 @@ export interface OrderStatusLog extends OrderStatusLogRow {
   } | null;
 }
 
+// PQRS Admin Support types
+export type {
+  PqrsType,
+  PqrsStatus,
+  PqrsPriority,
+  PqrsErrorSource,
+  PqrsAttachment,
+  PqrsErrorContext,
+  PqrsTicket,
+  PqrsMessage,
+  PqrsContact,
+  CapturedScreenshot,
+  PqrsModuleOption,
+  PendingSystemErrorReport,
+} from "./pqrs.types";

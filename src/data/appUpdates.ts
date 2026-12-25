@@ -29,6 +29,52 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "25 de Diciembre, 2026",
+    isoDate: "2026-12-25",
+    title:
+      "Nuevo Módulo PQRS Privado, Buzón en Notificaciones y Auto-Diagnóstico",
+    subtitle:
+      "Canal privado tipo chat entre administradores de La 30 y Andrés Felipe Arenas con selección de módulos, pantallazos, buzón de respuestas y captura automática ante fallos.",
+    badgeText: `PQRS v${pkg.version}`,
+    badgeType: "primary",
+    gradientTheme: "ocean",
+    isMajor: true,
+    summary:
+      "Se incorporó el nuevo Centro PQRS (Peticiones, Quejas, Reclamos y Sugerencias) exclusivo para administradores de La 30 Perros y Hamburguesas, acompañado de buzón integrado en notificaciones, banner emergente exclusivo y detección automática de errores del sistema con informe en español y captura de pantalla editable.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Asistente y Chat Privado PQRS por Módulo",
+        description:
+          "Permite señalar cualquier módulo operativo, adjuntar o pegar pantallazos y conversar en hilos aislados por destinatario con Andrés Felipe Arenas como Super Administrador.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Buzón Integrado en Notificaciones",
+        description:
+          "La campana de notificaciones incorpora la pestaña Buzón PQRS para ver mensajes nuevos, responder directo al remitente o iniciar mensajes desde la cuenta Super Admin hacia cualquier administrador.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Detección Automática de Fallos con Informe y Pantallazo",
+        description:
+          "Ante fallos de pantalla, red o RPC en sesiones administradoras, muestra ¿Generar PQRS? y arma un borrador editable en español con detalle técnico y pantallazo automático.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Seguridad RLS y Almacenamiento Privado",
+        description:
+          "Tablas pqrs_tickets y pqrs_messages aisladas en Supabase con RLS estricto, Realtime y bucket privado pqrs-screenshots con URLs firmadas.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.2.0",
+    version: "v3.2.0",
     date: "24 de Diciembre, 2026",
     isoDate: "2026-12-24",
     title: "Pago en Efectivo Contraentrega para Domicilios de la App",
@@ -133,7 +179,8 @@ export const APP_UPDATES: AppUpdate[] = [
     author: "Equipo de Desarrollo La 30",
     items: [
       {
-        title: "Recepción Automática e Instantánea en Caja, Cocina y Domicilios",
+        title:
+          "Recepción Automática e Instantánea en Caja, Cocina y Domicilios",
         description:
           "Se habilitó public.payments y public.categories en la publicación supabase_realtime y se aisló el canal de pedidos e ítems para evitar que errores secundarios cierren la suscripción en vivo.",
         category: "fix",

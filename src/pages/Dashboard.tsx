@@ -23,10 +23,13 @@ import {
   Monitor,
   Activity,
   ArrowRight,
+  MessageSquareHeart,
 } from "lucide-react";
 import { AdminNewsModal } from "@/components/admin/AdminNewsModal";
+import { PqrsAnnouncementDialog } from "@/components/pqrs/PqrsAnnouncementDialog";
 import { LATEST_UPDATE_ID } from "@/data/appUpdates";
 import { StatusBadge } from "@/components/StatusBadge";
+import { usePqrs } from "@/hooks/usePqrs";
 import {
   BarChart,
   Bar,
@@ -74,6 +77,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const storeId = activeStore?.id || null;
   const isProfitabilityEnabled = Boolean(activeCompany?.profitability_enabled);
+  const { hasPqrsAccess, unreadPqrsCount } = usePqrs();
 
   // Costos de recetas para cálculo de rentabilidad
   const { data: recipeCostMap = {} } = useQuery({
@@ -131,7 +135,7 @@ export default function Dashboard() {
   const orderContext = useContext(OrderContext);
   const shiftOrders = useMemo(
     () => orderContext?.orders || [],
-    [orderContext?.orders]
+    [orderContext?.orders],
   );
   const loadingOrders = orderContext?.loading || false;
 
@@ -154,7 +158,7 @@ export default function Dashboard() {
   const stats = useMemo(() => {
     const delivered = shiftOrders.filter((o) => o.status === "entregado");
     const active = shiftOrders.filter((o) =>
-      ["pendiente", "confirmado", "en_preparacion", "listo"].includes(o.status)
+      ["pendiente", "confirmado", "en_preparacion", "listo"].includes(o.status),
     );
     const cancelled = shiftOrders.filter((o) => o.status === "cancelado");
 
@@ -167,11 +171,11 @@ export default function Dashboard() {
 
     const deliveryRevenue = deliveryDelivered.reduce(
       (acc, o) => acc + (o.total || 0),
-      0
+      0,
     );
     const cajaRevenue = cajaDelivered.reduce(
       (acc, o) => acc + (o.total || 0),
-      0
+      0,
     );
 
     const deliveryCompletedCount = deliveryDelivered.length;
@@ -179,14 +183,14 @@ export default function Dashboard() {
 
     // Delivery Specific Metrics
     const dispatchedCount = shiftOrders.filter(
-      (o) => o.status === "listo" && o.is_dispatched === true
+      (o) => o.status === "listo" && o.is_dispatched === true,
     ).length;
     const readyNotSentCount = shiftOrders.filter(
-      (o) => o.status === "listo" && o.is_dispatched !== true
+      (o) => o.status === "listo" && o.is_dispatched !== true,
     ).length;
     const deliveryFees = delivered.reduce(
       (acc, o) => acc + (o.delivery_fee || 0),
-      0
+      0,
     );
 
     // Payment breakdown
@@ -244,7 +248,9 @@ export default function Dashboard() {
       order.order_items?.forEach((item) => {
         const qty = Number(item.quantity) || 1;
         totalItems += qty;
-        const recipeCost = item.product_id ? (recipeCostMap[item.product_id] || 0) : 0;
+        const recipeCost = item.product_id
+          ? recipeCostMap[item.product_id] || 0
+          : 0;
         if (recipeCost > 0) {
           itemsWithRecipe += qty;
           totalCogs += qty * recipeCost;
@@ -283,7 +289,7 @@ export default function Dashboard() {
             { name: "Completados", value: stats.completedCount },
             { name: "Cancelados", value: stats.cancelledCount },
           ].filter((item) => item.value > 0),
-    [stats, isDeliveryStore]
+    [stats, isDeliveryStore],
   );
 
   const primaryCards: PrimaryCard[] = isDeliveryStore
@@ -391,7 +397,8 @@ export default function Dashboard() {
       label: "Turno Activo",
       sub: "4PM - 4AM",
       icon: Activity,
-      ringGradient: "bg-gradient-to-tr from-emerald-500 via-teal-400 to-teal-600 animate-pulse",
+      ringGradient:
+        "bg-gradient-to-tr from-emerald-500 via-teal-400 to-teal-600 animate-pulse",
       iconColor: "text-teal-600",
       bgClass: "bg-teal-50/80",
       badgeText: "EN VIVO",
@@ -403,7 +410,8 @@ export default function Dashboard() {
       label: "Nueva Orden",
       sub: "Kiosko",
       icon: ShoppingBag,
-      ringGradient: "bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500",
+      ringGradient:
+        "bg-gradient-to-tr from-amber-500 via-orange-500 to-rose-500",
       iconColor: "text-orange-600",
       bgClass: "bg-orange-50/80",
       badgeText: "+ Comanda",
@@ -415,7 +423,8 @@ export default function Dashboard() {
       label: "Terminal Caja",
       sub: `${stats.completedCount} cobradas`,
       icon: Monitor,
-      ringGradient: "bg-gradient-to-tr from-emerald-400 via-teal-500 to-cyan-500",
+      ringGradient:
+        "bg-gradient-to-tr from-emerald-400 via-teal-500 to-cyan-500",
       iconColor: "text-emerald-600",
       bgClass: "bg-emerald-50/80",
       badgeText: formatPrice(stats.revenue),
@@ -427,10 +436,12 @@ export default function Dashboard() {
       label: "KDS Cocina",
       sub: `${stats.activeCount} en marcha`,
       icon: ChefHat,
-      ringGradient: "bg-gradient-to-tr from-rose-500 via-amber-500 to-yellow-400",
+      ringGradient:
+        "bg-gradient-to-tr from-rose-500 via-amber-500 to-yellow-400",
       iconColor: "text-amber-600",
       bgClass: "bg-amber-50/80",
-      badgeText: stats.activeCount > 0 ? `${stats.activeCount} activas` : "Al día",
+      badgeText:
+        stats.activeCount > 0 ? `${stats.activeCount} activas` : "Al día",
       badgeColor: stats.activeCount > 0 ? "bg-amber-500" : "bg-emerald-500",
       onClick: () => navigate("/cocina"),
     },
@@ -439,7 +450,8 @@ export default function Dashboard() {
       label: "Auditoría",
       sub: "Cierre & KPIs",
       icon: TrendingUp,
-      ringGradient: "bg-gradient-to-tr from-blue-500 via-indigo-500 to-purple-500",
+      ringGradient:
+        "bg-gradient-to-tr from-blue-500 via-indigo-500 to-purple-500",
       iconColor: "text-blue-600",
       bgClass: "bg-blue-50/80",
       badgeText: "Excel",
@@ -451,7 +463,8 @@ export default function Dashboard() {
       label: "Novedades",
       sub: isUnreadNews ? "¡Nueva versión!" : `v${pkg.version}`,
       icon: Sparkles,
-      ringGradient: "bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-rose-400",
+      ringGradient:
+        "bg-gradient-to-tr from-fuchsia-500 via-pink-500 to-rose-400",
       iconColor: "text-pink-600",
       bgClass: isUnreadNews ? "bg-pink-100" : "bg-pink-50/80",
       badgeText: isUnreadNews ? "NUEVA" : `v${pkg.version}`,
@@ -483,18 +496,37 @@ export default function Dashboard() {
                   variant="outline"
                   className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-100/90 text-slate-700 border-slate-200 shadow-2xs gap-1.5"
                 >
-                  {activeStore?.icon || "🏪"} {activeStore?.name || "Todas las sedes"}
+                  {activeStore?.icon || "🏪"}{" "}
+                  {activeStore?.name || "Todas las sedes"}
                 </Badge>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
                 Centro de Operaciones
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                Monitor en tiempo real de ventas, comandas de cocina y actividad operativa.
+                Monitor en tiempo real de ventas, comandas de cocina y actividad
+                operativa.
               </p>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              {hasPqrsAccess && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("/administracion?tab=pqrs")}
+                  className="h-10 px-3.5 rounded-xl font-bold text-xs gap-1.5 bg-teal-50/70 hover:bg-teal-100/70 border-teal-200 text-teal-800 cursor-pointer"
+                >
+                  <MessageSquareHeart className="size-4 text-teal-600" />
+                  <span>PQRS</span>
+                  {unreadPqrsCount > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[10px] font-black">
+                      {unreadPqrsCount}
+                    </span>
+                  )}
+                </Button>
+              )}
               <Badge
                 variant="outline"
                 className="h-10 px-3.5 rounded-xl font-semibold text-xs gap-1.5 bg-slate-50 border-slate-200 text-slate-600"
@@ -519,17 +551,21 @@ export default function Dashboard() {
                     className={cn(
                       "p-0.5 rounded-full transition-all duration-300 relative",
                       story.ringGradient,
-                      story.isPulsing && "ring-2 ring-pink-500/80 animate-pulse"
+                      story.isPulsing &&
+                        "ring-2 ring-pink-500/80 animate-pulse",
                     )}
                   >
                     <div className="size-14 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs">
                       <div
                         className={cn(
                           "size-full rounded-full flex items-center justify-center transition-colors",
-                          story.bgClass
+                          story.bgClass,
                         )}
                       >
-                        <story.icon className={cn("size-6", story.iconColor)} strokeWidth={2} />
+                        <story.icon
+                          className={cn("size-6", story.iconColor)}
+                          strokeWidth={2}
+                        />
                       </div>
                     </div>
 
@@ -543,8 +579,8 @@ export default function Dashboard() {
                     {story.badgeText && (
                       <span
                         className={cn(
-                          "absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.2 text-[8px] font-black text-white rounded-full uppercase tracking-wider shadow-xs truncate max-w-[64px] leading-tight",
-                          story.badgeColor
+                          "absolute -bottom-1 left-1/2 -translate-x-1/2 px-1.5 py-0.2 text-[8px] font-black text-white rounded-full uppercase tracking-wider shadow-xs truncate max-w-16 leading-tight",
+                          story.badgeColor,
                         )}
                       >
                         {story.badgeText}
@@ -552,14 +588,16 @@ export default function Dashboard() {
                     )}
                   </div>
 
-                  <div className="text-center max-w-[72px] mt-0.5">
+                  <div className="text-center max-w-18 mt-0.5">
                     <span className="text-xs font-black text-slate-900 tracking-tight leading-tight block truncate">
                       {story.label}
                     </span>
                     <span
                       className={cn(
                         "text-[10px] font-semibold block truncate leading-none mt-0.5",
-                        story.isPulsing ? "text-pink-600 font-bold" : "text-slate-400"
+                        story.isPulsing
+                          ? "text-pink-600 font-bold"
+                          : "text-slate-400",
                       )}
                     >
                       {story.sub}
@@ -579,24 +617,27 @@ export default function Dashboard() {
                   className={cn(
                     "flex items-center gap-3 p-3 rounded-2xl border transition-all duration-200 group active:scale-98 text-left cursor-pointer relative overflow-hidden",
                     story.isPulsing
-                      ? "border-pink-300 bg-gradient-to-r from-pink-50/90 via-rose-50/50 to-white shadow-md shadow-pink-500/10 ring-2 ring-pink-500/50 animate-pulse hover:bg-pink-50"
-                      : "border-slate-200/90 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-xs"
+                      ? "border-pink-300 bg-linear-to-r from-pink-50/90 via-rose-50/50 to-white shadow-md shadow-pink-500/10 ring-2 ring-pink-500/50 animate-pulse hover:bg-pink-50"
+                      : "border-slate-200/90 bg-slate-50/60 hover:bg-white hover:border-slate-300 hover:shadow-xs",
                   )}
                 >
                   <div
                     className={cn(
                       "p-0.5 rounded-full transition-transform group-hover:scale-105 shrink-0 relative",
-                      story.ringGradient
+                      story.ringGradient,
                     )}
                   >
                     <div className="size-10 rounded-full bg-white p-0.5 flex items-center justify-center shadow-xs">
                       <div
                         className={cn(
                           "size-full rounded-full flex items-center justify-center transition-colors",
-                          story.bgClass
+                          story.bgClass,
                         )}
                       >
-                        <story.icon className={cn("size-4.5", story.iconColor)} strokeWidth={2.25} />
+                        <story.icon
+                          className={cn("size-4.5", story.iconColor)}
+                          strokeWidth={2.25}
+                        />
                       </div>
                     </div>
 
@@ -622,7 +663,9 @@ export default function Dashboard() {
                     <p
                       className={cn(
                         "text-[10px] font-semibold truncate",
-                        story.isPulsing ? "text-pink-600 font-bold" : "text-slate-400"
+                        story.isPulsing
+                          ? "text-pink-600 font-bold"
+                          : "text-slate-400",
                       )}
                     >
                       {story.sub}
@@ -650,7 +693,7 @@ export default function Dashboard() {
                   <div
                     className={cn(
                       "size-8 rounded-xl flex items-center justify-center border shrink-0",
-                      card.accent
+                      card.accent,
                     )}
                   >
                     <Icon className="size-4" />
@@ -678,7 +721,7 @@ export default function Dashboard() {
 
         {/* ── 2.1 Profitability & Recipe Cost Analysis (Solo si está activo en la empresa) ── */}
         {isProfitabilityEnabled && profitabilityStats && (
-          <section className="bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 rounded-3xl p-5 sm:p-6 text-white shadow-lg space-y-5 border border-slate-700/50">
+          <section className="bg-linear-to-br from-slate-900 via-slate-800 to-teal-950 rounded-3xl p-5 sm:p-6 text-white shadow-lg space-y-5 border border-slate-700/50">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
                 <div className="size-10 rounded-2xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center text-teal-400">
@@ -694,7 +737,8 @@ export default function Dashboard() {
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-300 font-medium">
-                    Calculado en tiempo real con las recetas de platos vendidos y costo de insumos.
+                    Calculado en tiempo real con las recetas de platos vendidos
+                    y costo de insumos.
                   </p>
                 </div>
               </div>
@@ -722,7 +766,9 @@ export default function Dashboard() {
               {/* Inversión en Recetas */}
               <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-2 backdrop-blur-xs">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="font-semibold uppercase tracking-wider">Inversión (Insumos)</span>
+                  <span className="font-semibold uppercase tracking-wider">
+                    Inversión (Insumos)
+                  </span>
                   <span className="text-[11px] font-bold text-amber-400">
                     {profitabilityStats.cogsPct.toFixed(1)}% de venta
                   </span>
@@ -736,7 +782,9 @@ export default function Dashboard() {
                 <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-2">
                   <div
                     className="h-full bg-amber-400 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(100, Math.max(2, profitabilityStats.cogsPct))}%` }}
+                    style={{
+                      width: `${Math.min(100, Math.max(2, profitabilityStats.cogsPct))}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -744,7 +792,9 @@ export default function Dashboard() {
               {/* Ganancia Bruta */}
               <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-2 backdrop-blur-xs">
                 <div className="flex items-center justify-between text-xs text-slate-400">
-                  <span className="font-semibold uppercase tracking-wider">Ganancia Bruta</span>
+                  <span className="font-semibold uppercase tracking-wider">
+                    Ganancia Bruta
+                  </span>
                   <span className="text-[11px] font-bold text-emerald-400">
                     Ingresos - Costos
                   </span>
@@ -758,7 +808,9 @@ export default function Dashboard() {
                 <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-2">
                   <div
                     className="h-full bg-emerald-400 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.min(100, Math.max(2, profitabilityStats.marginPct))}%` }}
+                    style={{
+                      width: `${Math.min(100, Math.max(2, profitabilityStats.marginPct))}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -767,7 +819,9 @@ export default function Dashboard() {
               <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-2 backdrop-blur-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span className="font-semibold uppercase tracking-wider">Desglose Operativo</span>
+                    <span className="font-semibold uppercase tracking-wider">
+                      Desglose Operativo
+                    </span>
                     <span className="text-[11px] text-teal-300 font-bold">
                       {profitabilityStats.itemsWithRecipe} platos con receta
                     </span>
@@ -775,19 +829,27 @@ export default function Dashboard() {
                   <div className="mt-2 space-y-1 text-xs">
                     <div className="flex justify-between text-slate-300">
                       <span>Ventas entregadas:</span>
-                      <span className="font-bold text-white">{formatPrice(profitabilityStats.totalRevenue)}</span>
+                      <span className="font-bold text-white">
+                        {formatPrice(profitabilityStats.totalRevenue)}
+                      </span>
                     </div>
                     <div className="flex justify-between text-slate-400">
                       <span>Inversión insumos:</span>
-                      <span className="font-semibold text-amber-300">-{formatPrice(profitabilityStats.totalCogs)}</span>
+                      <span className="font-semibold text-amber-300">
+                        -{formatPrice(profitabilityStats.totalCogs)}
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-                  <span className="text-slate-400 font-medium">Ganancia x $100 vendidos:</span>
+                  <span className="text-slate-400 font-medium">
+                    Ganancia x $100 vendidos:
+                  </span>
                   <span className="font-black text-teal-300">
-                    {formatPrice(Math.round(profitabilityStats.marginPct * 100))}
+                    {formatPrice(
+                      Math.round(profitabilityStats.marginPct * 100),
+                    )}
                   </span>
                 </div>
               </div>
@@ -820,7 +882,7 @@ export default function Dashboard() {
                       <div
                         className={cn(
                           "size-8 rounded-xl flex items-center justify-center border shrink-0",
-                          card.color
+                          card.color,
                         )}
                       >
                         <Icon className="size-4" />
@@ -840,8 +902,13 @@ export default function Dashboard() {
                     </p>
                     <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                       <div
-                        className={cn("h-full rounded-full transition-all duration-500", card.barColor)}
-                        style={{ width: `${Math.min(100, Math.max(4, card.percentage))}%` }}
+                        className={cn(
+                          "h-full rounded-full transition-all duration-500",
+                          card.barColor,
+                        )}
+                        style={{
+                          width: `${Math.min(100, Math.max(4, card.percentage))}%`,
+                        }}
                       />
                     </div>
                   </div>
@@ -877,13 +944,29 @@ export default function Dashboard() {
               ) : productStats.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center gap-2 text-slate-400 text-xs">
                   <StoreIcon className="size-8 stroke-1 text-slate-300" />
-                  <span>Sin registros de platos vendidos aún en este turno.</span>
+                  <span>
+                    Sin registros de platos vendidos aún en este turno.
+                  </span>
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={productStats} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                    <XAxis type="number" fontSize={11} stroke="#94a3b8" axisLine={false} tickLine={false} />
+                  <BarChart
+                    data={productStats}
+                    layout="vertical"
+                    margin={{ top: 5, right: 20, left: 10, bottom: 5 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      horizontal={false}
+                      stroke="#f1f5f9"
+                    />
+                    <XAxis
+                      type="number"
+                      fontSize={11}
+                      stroke="#94a3b8"
+                      axisLine={false}
+                      tickLine={false}
+                    />
                     <YAxis
                       type="category"
                       dataKey="product_name"
@@ -903,7 +986,12 @@ export default function Dashboard() {
                         fontWeight: "bold",
                       }}
                     />
-                    <Bar dataKey="quantity" fill="#0d9488" radius={[0, 8, 8, 0]} barSize={20} />
+                    <Bar
+                      dataKey="quantity"
+                      fill="#0d9488"
+                      radius={[0, 8, 8, 0]}
+                      barSize={20}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               )}
@@ -924,7 +1012,9 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-4 flex-1">
               <div className="h-44 w-full flex items-center justify-center">
                 {statusDistribution.length === 0 ? (
-                  <p className="text-xs text-slate-400 italic">Sin comandas activas</p>
+                  <p className="text-xs text-slate-400 italic">
+                    Sin comandas activas
+                  </p>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -959,15 +1049,25 @@ export default function Dashboard() {
 
               <div className="space-y-2.5">
                 {statusDistribution.map((item, idx) => (
-                  <div key={item.name} className="flex items-center justify-between text-xs">
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between text-xs"
+                  >
                     <div className="flex items-center gap-2">
                       <span
                         className="size-3 rounded-full shrink-0"
-                        style={{ backgroundColor: DONUT_COLORS[idx % DONUT_COLORS.length] }}
+                        style={{
+                          backgroundColor:
+                            DONUT_COLORS[idx % DONUT_COLORS.length],
+                        }}
                       />
-                      <span className="font-semibold text-slate-700">{item.name}</span>
+                      <span className="font-semibold text-slate-700">
+                        {item.name}
+                      </span>
                     </div>
-                    <span className="font-black text-slate-900">{item.value} comandas</span>
+                    <span className="font-black text-slate-900">
+                      {item.value} comandas
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1014,7 +1114,8 @@ export default function Dashboard() {
                 Sin comandas activas
               </p>
               <p className="text-[11px] text-slate-400">
-                Las nuevas órdenes registradas en el turno aparecerán aquí en tiempo real.
+                Las nuevas órdenes registradas en el turno aparecerán aquí en
+                tiempo real.
               </p>
             </div>
           ) : (
@@ -1029,9 +1130,14 @@ export default function Dashboard() {
                       <span className="text-[7px] text-slate-400 leading-none">
                         {order.is_delivery ? "DOM" : "ORD"}
                       </span>
-                      <span className="text-xs text-slate-900">{order.locator}</span>
+                      <span className="text-xs text-slate-900">
+                        {order.locator}
+                      </span>
                     </div>
-                    <StatusBadge status={order.status} className="scale-75 origin-right" />
+                    <StatusBadge
+                      status={order.status}
+                      className="scale-75 origin-right"
+                    />
                   </div>
 
                   <div className="space-y-0.5">
@@ -1048,7 +1154,9 @@ export default function Dashboard() {
                   </div>
 
                   <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Total</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">
+                      Total
+                    </span>
                     <span className="text-xs sm:text-sm font-black text-slate-900">
                       {formatPrice(order.total)}
                     </span>
@@ -1077,6 +1185,9 @@ export default function Dashboard() {
           selectedUpdateId={selectedUpdateId}
           onMarkAsRead={handleMarkAsRead}
         />
+
+        {/* Banner automático PQRS exclusivo para Andrés, Sara Carmona y Sara Madrid en La 30 */}
+        <PqrsAnnouncementDialog />
       </div>
     </ErrorBoundary>
   );

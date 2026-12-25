@@ -27,12 +27,14 @@ import {
   Calendar,
   Layers,
   TrendingUp,
+  MessageSquareHeart,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { AdminNewsModal } from "@/components/admin/AdminNewsModal";
 import { LATEST_UPDATE_ID } from "@/data/appUpdates";
+import { usePqrs } from "@/hooks/usePqrs";
 import { cn } from "@/lib/utils";
 
 interface PanelDeControlProps {
@@ -41,6 +43,7 @@ interface PanelDeControlProps {
 
 export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
   const { user } = useAuth();
+  const { hasPqrsAccess, unreadPqrsCount } = usePqrs();
   const { stores, activeStore } = useStore();
   const { activeCompany, updateCompanyProfitability } = useCompany();
   const companyStoreIds = useMemo(() => stores.map((s) => s.id), [stores]);
@@ -190,8 +193,12 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
 
       if (activeCompany?.id) {
         if (activeCompany.slug === "la30" || !activeCompany.slug) {
-          zonesQuery = zonesQuery.or(`company_id.eq.${activeCompany.id},company_id.is.null`);
-          driversQuery = driversQuery.or(`company_id.eq.${activeCompany.id},company_id.is.null`);
+          zonesQuery = zonesQuery.or(
+            `company_id.eq.${activeCompany.id},company_id.is.null`,
+          );
+          driversQuery = driversQuery.or(
+            `company_id.eq.${activeCompany.id},company_id.is.null`,
+          );
         } else {
           zonesQuery = zonesQuery.eq("company_id", activeCompany.id);
           driversQuery = driversQuery.eq("company_id", activeCompany.id);
@@ -383,7 +390,7 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
             <div className="size-9 sm:size-11 rounded-xl sm:rounded-2xl bg-teal-50 border border-teal-200/60 text-teal-600 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
               <Package className="size-4.5 sm:size-5.5" />
             </div>
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-teal-100 group-hover:text-teal-700 transition-colors truncate max-w-[90px] sm:max-w-none text-center">
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-teal-100 group-hover:text-teal-700 transition-colors truncate max-w-22.5 sm:max-w-none text-center">
               Menú Activo
             </span>
           </div>
@@ -422,12 +429,12 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
             </div>
             {rawMaterialsData?.lowStockCount &&
             rawMaterialsData.lowStockCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 truncate max-w-[95px] sm:max-w-none">
+              <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 truncate max-w-23.75 sm:max-w-none">
                 <AlertTriangle className="size-2.5 sm:size-3 shrink-0" />
                 <span>{rawMaterialsData.lowStockCount} Bajo</span>
               </span>
             ) : (
-              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 truncate max-w-[90px] sm:max-w-none">
+              <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 truncate max-w-22.5 sm:max-w-none">
                 Óptimo
               </span>
             )}
@@ -465,7 +472,7 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
             <div className="size-9 sm:size-11 rounded-xl sm:rounded-2xl bg-blue-50 border border-blue-200/60 text-blue-600 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
               <Users className="size-4.5 sm:size-5.5" />
             </div>
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-700 transition-colors truncate max-w-[90px] sm:max-w-none">
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-blue-100 group-hover:text-blue-700 transition-colors truncate max-w-22.5 sm:max-w-none">
               Equipo
             </span>
           </div>
@@ -502,7 +509,7 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
             <div className="size-9 sm:size-11 rounded-xl sm:rounded-2xl bg-purple-50 border border-purple-200/60 text-purple-600 flex items-center justify-center group-hover:scale-105 transition-transform shrink-0">
               <Map className="size-4.5 sm:size-5.5" />
             </div>
-            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-700 transition-colors truncate max-w-[90px] sm:max-w-none">
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 group-hover:bg-purple-100 group-hover:text-purple-700 transition-colors truncate max-w-22.5 sm:max-w-none">
               Logística
             </span>
           </div>
@@ -838,6 +845,38 @@ export default function PanelDeControl({ onSelectTab }: PanelDeControlProps) {
                 </div>
               </div>
             </div>
+
+            {/* Card: PQRS & Buzón (Exclusivo Administradores La 30) */}
+            {hasPqrsAccess && (
+              <div
+                onClick={() => handleNavigateTab("pqrs")}
+                className="group relative bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200/80 hover:border-slate-300 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-all duration-200 cursor-pointer flex items-start gap-3 sm:gap-4"
+              >
+                <div className="size-10 sm:size-11 rounded-xl sm:rounded-2xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <MessageSquareHeart className="size-5 sm:size-5.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-teal-700 transition-colors">
+                      PQRS & Buzón Privado
+                    </h3>
+                    {unreadPqrsCount > 0 && (
+                      <Badge className="bg-teal-600 text-white text-[10px] font-bold px-1.5 py-0">
+                        {unreadPqrsCount}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-slate-500 font-medium mt-1 leading-relaxed">
+                    Chat y reportes por módulo con pantallazos y detección
+                    automática de fallos.
+                  </p>
+                  <div className="mt-2.5 sm:mt-3 flex items-center gap-1 text-[11px] sm:text-xs font-bold text-teal-600">
+                    <span>Abrir Buzón</span>
+                    <ArrowRight className="size-3 sm:size-3.5 group-hover:translate-x-1 transition-transform" />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>

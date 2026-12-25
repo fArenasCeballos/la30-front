@@ -1,5 +1,10 @@
 import { lazy, Suspense, useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster, toast } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -8,8 +13,10 @@ import { StoreProvider } from "@/context/StoreContext";
 import { CompanyProvider } from "@/context/CompanyContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { OrderProvider } from "@/context/OrderContext";
+import { PqrsProvider } from "@/context/PqrsContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { reportSystemErrorForPqrs } from "@/lib/pqrsErrorBus";
 
 // Lazy loading components for performance
 const Index = lazy(() => import("./pages/Index"));
@@ -39,6 +46,22 @@ const PageLoading = () => (
 );
 
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: (error) => {
+      void reportSystemErrorForPqrs({
+        error,
+        source: "query_cache",
+      });
+    },
+  }),
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      void reportSystemErrorForPqrs({
+        error,
+        source: "mutation_cache",
+      });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
@@ -81,106 +104,132 @@ const App = () => {
 
   return (
     <ErrorBoundary>
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster position="top-right" richColors closeButton />
-        <AuthProvider>
-         <CompanyProvider>
-          <StoreProvider>
-            <NotificationProvider>
-              <OrderProvider>
-              <BrowserRouter
-                future={{
-                  v7_startTransition: true,
-                  v7_relativeSplatPath: true,
-                }}
-              >
-                <ErrorBoundary>
-                  <Suspense fallback={<PageLoading />}>
-                    <Routes>
-                      <Route path="/login" element={<Login />} />
-                      <Route path="/select-company" element={<CompanySelector />} />
-                      <Route path="/select-store" element={<StoreSelector />} />
-                      <Route element={<AppLayout />}>
-                        <Route path="/" element={<Index />} />
-                        <Route path="/dashboard" element={<Dashboard />} />
-                        <Route path="/kiosko" element={<Kiosko />} />
-                        <Route path="/caja" element={<Caja />} />
-                        <Route path="/domicilios" element={<Domicilios />} />
-                        <Route path="/cocina" element={<Cocina />} />
-                        <Route
-                          path="/administracion"
-                          element={<Administracion />}
-                        />
-                        <Route
-                          path="/reporteria"
-                          element={
-                            <Navigate
-                              to="/administracion?tab=reportes"
-                              replace
-                            />
-                          }
-                        />
-                        <Route
-                          path="/inventario"
-                          element={
-                            <Navigate
-                              to="/administracion?tab=inventario"
-                              replace
-                            />
-                          }
-                        />
-                        <Route
-                          path="/bodega"
-                          element={
-                            <Navigate
-                              to="/administracion?tab=bodega"
-                              replace
-                            />
-                          }
-                        />
-                        <Route
-                          path="/usuarios"
-                          element={
-                            <Navigate
-                              to="/administracion?tab=usuarios"
-                              replace
-                            />
-                          }
-                        />
-                        <Route
-                          path="/app-config"
-                          element={
-                            <Navigate
-                              to="/administracion?tab=config-app"
-                              replace
-                            />
-                          }
-                        />
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster position="top-right" richColors closeButton />
+          <AuthProvider>
+            <CompanyProvider>
+              <StoreProvider>
+                <NotificationProvider>
+                  <OrderProvider>
+                    <BrowserRouter
+                      future={{
+                        v7_startTransition: true,
+                        v7_relativeSplatPath: true,
+                      }}
+                    >
+                      <PqrsProvider>
+                        <ErrorBoundary>
+                          <Suspense fallback={<PageLoading />}>
+                            <Routes>
+                              <Route path="/login" element={<Login />} />
+                              <Route
+                                path="/select-company"
+                                element={<CompanySelector />}
+                              />
+                              <Route
+                                path="/select-store"
+                                element={<StoreSelector />}
+                              />
+                              <Route element={<AppLayout />}>
+                                <Route path="/" element={<Index />} />
+                                <Route
+                                  path="/dashboard"
+                                  element={<Dashboard />}
+                                />
+                                <Route path="/kiosko" element={<Kiosko />} />
+                                <Route path="/caja" element={<Caja />} />
+                                <Route
+                                  path="/domicilios"
+                                  element={<Domicilios />}
+                                />
+                                <Route path="/cocina" element={<Cocina />} />
+                                <Route
+                                  path="/administracion"
+                                  element={<Administracion />}
+                                />
+                                <Route
+                                  path="/pqrs"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=pqrs"
+                                      replace
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/reporteria"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=reportes"
+                                      replace
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/inventario"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=inventario"
+                                      replace
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/bodega"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=bodega"
+                                      replace
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/usuarios"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=usuarios"
+                                      replace
+                                    />
+                                  }
+                                />
+                                <Route
+                                  path="/app-config"
+                                  element={
+                                    <Navigate
+                                      to="/administracion?tab=config-app"
+                                      replace
+                                    />
+                                  }
+                                />
 
-                        <Route path="/mis-pedidos" element={<MisPedidos />} />
-                        <Route
-                          path="/consumo-interno"
-                          element={<ConsumoInterno />}
-                        />
-                        <Route
-                          path="/consultas"
-                          element={<Consultas />}
-                        />
-                      </Route>
-                      <Route path="*" element={<NotFound />} />
-                    </Routes>
-                  </Suspense>
-                </ErrorBoundary>
-              </BrowserRouter>
-            </OrderProvider>
-          </NotificationProvider>
-        </StoreProvider>
-         </CompanyProvider>
-        </AuthProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
-  </ErrorBoundary>
+                                <Route
+                                  path="/mis-pedidos"
+                                  element={<MisPedidos />}
+                                />
+                                <Route
+                                  path="/consumo-interno"
+                                  element={<ConsumoInterno />}
+                                />
+                                <Route
+                                  path="/consultas"
+                                  element={<Consultas />}
+                                />
+                              </Route>
+                              <Route path="*" element={<NotFound />} />
+                            </Routes>
+                          </Suspense>
+                        </ErrorBoundary>
+                      </PqrsProvider>
+                    </BrowserRouter>
+                  </OrderProvider>
+                </NotificationProvider>
+              </StoreProvider>
+            </CompanyProvider>
+          </AuthProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 };
 

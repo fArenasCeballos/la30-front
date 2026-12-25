@@ -17,9 +17,11 @@ import {
   PanelLeftClose,
   PanelLeft,
   LayoutDashboard,
+  MessageSquareHeart,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { usePqrs } from "@/hooks/usePqrs";
 import { cn } from "@/lib/utils";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,6 +43,7 @@ const Consultas = lazy(() => import("./Consultas"));
 const ZonasDomicilio = lazy(() => import("./ZonasDomicilio"));
 const DomiciliariosAdmin = lazy(() => import("./DomiciliariosAdmin"));
 const AppConfigAdmin = lazy(() => import("./AppConfigAdmin"));
+const Pqrs = lazy(() => import("./Pqrs"));
 
 interface TabItem {
   id: string;
@@ -163,6 +166,7 @@ const TabLoading = () => (
 
 export default function Administracion() {
   const { user } = useAuth();
+  const { hasPqrsAccess, unreadPqrsCount } = usePqrs();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -193,9 +197,22 @@ export default function Administracion() {
   }, [user, navigate]);
 
   // Flatten all items
-  const allTabs = useMemo(() => NAV_GROUPS.flatMap((g) => g.items), []);
+  const allTabs = useMemo(() => {
+    const base = NAV_GROUPS.flatMap((g) => g.items);
+    if (!hasPqrsAccess) return base;
+    return [
+      ...base,
+      {
+        id: "pqrs",
+        label: "PQRS & Soporte",
+        desc: "Chat privado de peticiones, fallos y pantallazos",
+        icon: MessageSquareHeart,
+        component: Pqrs,
+      },
+    ];
+  }, [hasPqrsAccess]);
 
-  // Filter for bodega role if applicable
+  // Filter for bodega role or eligible La 30 admins
   const availableGroups = useMemo(() => {
     if (user?.role === "bodega") {
       return [
@@ -205,12 +222,25 @@ export default function Administracion() {
         },
       ];
     }
-    return NAV_GROUPS;
-  }, [user?.role, allTabs]);
+    if (!hasPqrsAccess) return NAV_GROUPS;
+
+    const pqrsTab = allTabs.find((t) => t.id === "pqrs");
+    if (!pqrsTab) return NAV_GROUPS;
+
+    return [
+      ...NAV_GROUPS,
+      {
+        title: "Soporte & Buzón",
+        items: [pqrsTab],
+      },
+    ];
+  }, [user?.role, allTabs, hasPqrsAccess]);
 
   const defaultTab = user?.role === "bodega" ? "bodega" : "panel";
   const currentTabId = searchParams.get("tab") || defaultTab;
-  const activeTab = allTabs.find((t) => t.id === currentTabId) || allTabs[0];
+  const activeTab =
+    availableGroups.flatMap((g) => g.items).find((t) => t.id === currentTabId) ||
+    allTabs[0];
 
   const handleTabChange = (tabId: string) => {
     setSearchParams({ tab: tabId });
@@ -448,11 +478,23 @@ export default function Administracion() {
                             <div className="min-w-0 flex-1">
                               <p
                                 className={cn(
-                                  "text-xs font-bold truncate leading-tight",
+                                  "text-xs font-bold truncate leading-tight flex items-center gap-1.5",
                                   isActive ? "text-white" : "text-slate-800"
                                 )}
                               >
-                                {item.label}
+                                <span className="truncate">{item.label}</span>
+                                {item.id === "pqrs" && unreadPqrsCount > 0 && (
+                                  <span
+                                    className={cn(
+                                      "px-1.5 py-0.2 rounded-full text-[9px] font-black",
+                                      isActive
+                                        ? "bg-white text-teal-700"
+                                        : "bg-teal-600 text-white",
+                                    )}
+                                  >
+                                    {unreadPqrsCount}
+                                  </span>
+                                )}
                               </p>
                               <p
                                 className={cn(
