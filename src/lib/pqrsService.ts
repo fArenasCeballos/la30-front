@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
+import { formatPqrsAttachmentsPreview } from "@/lib/pqrsMediaUtils";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PqrsAttachment,
   PqrsContact,
@@ -52,12 +54,13 @@ export async function fetchPqrsMessages(
   return (Array.isArray(data) ? data : []) as unknown as PqrsMessage[];
 }
 
-export async function uploadPqrsScreenshots(
+export async function uploadPqrsAttachments(
   ticketId: string,
   userId: string,
-  screenshots: CapturedScreenshot[],
+  screenshots: CapturedScreenshot[] = [],
+  audios: CapturedAudio[] = [],
 ): Promise<PqrsAttachment[]> {
-  if (!screenshots.length) return [];
+  if (!screenshots.length && !audios.length) return [];
 
   const uploaded: PqrsAttachment[] = [];
 
@@ -85,10 +88,49 @@ export async function uploadPqrsScreenshots(
       mime_type: shot.mimeType,
       size_bytes: shot.sizeBytes,
       uploaded_at: new Date().toISOString(),
+      kind: "image",
+    });
+  }
+
+  for (let i = 0; i < audios.length; i += 1) {
+    const audio = audios[i];
+    const safeName = audio.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const objectPath = `${ticketId}/${userId}/${Date.now()}-a${i}-${safeName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(PQRS_BUCKET)
+      .upload(objectPath, audio.blob, {
+        contentType: audio.mimeType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error(
+        `No se pudo subir la nota de voz "${audio.fileName}": ${uploadError.message}`,
+      );
+    }
+
+    uploaded.push({
+      path: objectPath,
+      file_name: audio.fileName,
+      mime_type: audio.mimeType,
+      size_bytes: audio.sizeBytes,
+      uploaded_at: new Date().toISOString(),
+      kind: "audio",
+      duration_seconds: audio.durationSeconds,
+      waveform: audio.waveform,
     });
   }
 
   return uploaded;
+}
+
+export async function uploadPqrsScreenshots(
+  ticketId: string,
+  userId: string,
+  screenshots: CapturedScreenshot[],
+): Promise<PqrsAttachment[]> {
+  return uploadPqrsAttachments(ticketId, userId, screenshots, []);
 }
 
 export async function getSignedPqrsScreenshotUrl(
@@ -131,16 +173,18 @@ export interface CreatePqrsTicketInput {
   isAutoError?: boolean;
   errorContext?: PqrsErrorContext | null;
   screenshots?: CapturedScreenshot[];
+  audios?: CapturedAudio[];
 }
 
 export async function createPqrsTicketWithMessage(
   input: CreatePqrsTicketInput,
 ): Promise<{ ticket: PqrsTicket; initialMessage: PqrsMessage | null }> {
   const screenshots = input.screenshots ?? [];
-  const hasScreenshots = screenshots.length > 0;
+  const audios = input.audios ?? [];
+  const hasAttachments = screenshots.length > 0 || audios.length > 0;
 
-  // Si hay pantallazos, primero creamos el ticket para validar RLS de Storage
-  // en la carpeta {ticket_id}/{user_id}/ y luego adjuntamos el mensaje completo.
+  // Si hay adjuntos (pantallazos o audio), primero creamos el ticket para validar RLS
+  // de Storage en la carpeta {ticket_id}/{user_id}/ y luego adjuntamos el mensaje completo.
   const { data, error } = await supabase.rpc(
     "create_pqrs_ticket" as never,
     {
@@ -148,7 +192,7 @@ export async function createPqrsTicketWithMessage(
       p_module_key: input.moduleKey,
       p_module_label: input.moduleLabel,
       p_subject: input.subject.trim(),
-      p_initial_body: hasScreenshots ? null : input.body.trim(),
+      p_initial_body: hasAttachments ? null : input.body.trim(),
       p_priority: input.priority,
       p_store_id: input.storeId ?? null,
       p_recipient_id: input.recipientId ?? null,
@@ -166,14 +210,15 @@ export async function createPqrsTicketWithMessage(
   };
   const ticket = parsed.ticket;
 
-  if (!hasScreenshots) {
+  if (!hasAttachments) {
     return { ticket, initialMessage: parsed.initial_message };
   }
 
-  const attachments = await uploadPqrsScreenshots(
+  const attachments = await uploadPqrsAttachments(
     ticket.id,
     input.userId,
     screenshots,
+    audios,
   );
 
   const message = await sendPqrsMessageWithAttachments({
@@ -189,7 +234,7 @@ export async function createPqrsTicketWithMessage(
       ...ticket,
       last_message_preview:
         input.body.trim().slice(0, 140) ||
-        `📷 ${attachments.length} pantallazo(s) adjunto(s)`,
+        formatPqrsAttachmentsPreview(attachments),
       last_message_at: message.created_at,
       last_message_by: input.userId,
     },
@@ -202,6 +247,7 @@ export interface SendPqrsMessageInput {
   userId: string;
   body: string;
   screenshots?: CapturedScreenshot[];
+  audios?: CapturedAudio[];
   preUploadedAttachments?: PqrsAttachment[];
   isSystemGenerated?: boolean;
 }
@@ -211,10 +257,11 @@ export async function sendPqrsMessageWithAttachments(
 ): Promise<PqrsMessage> {
   const uploaded =
     input.preUploadedAttachments ??
-    (await uploadPqrsScreenshots(
+    (await uploadPqrsAttachments(
       input.ticketId,
       input.userId,
       input.screenshots ?? [],
+      input.audios ?? [],
     ));
 
   const { data, error } = await supabase.rpc(

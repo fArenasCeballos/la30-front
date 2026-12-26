@@ -16,12 +16,17 @@ export type PqrsErrorSource =
   | "network_rpc"
   | "manual";
 
+export type PqrsAttachmentKind = "image" | "audio";
+
 export interface PqrsAttachment {
   path: string;
   file_name: string;
   mime_type: string;
   size_bytes: number;
   uploaded_at?: string;
+  kind?: PqrsAttachmentKind;
+  duration_seconds?: number;
+  waveform?: number[];
 }
 
 export interface PqrsErrorContext {
@@ -94,6 +99,17 @@ export interface CapturedScreenshot {
   previewUrl: string;
   sizeBytes: number;
   isAutoCaptured: boolean;
+}
+
+export interface CapturedAudio {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  blob: Blob;
+  previewUrl: string;
+  sizeBytes: number;
+  durationSeconds: number;
+  waveform: number[];
 }
 
 export interface PqrsModuleOption {

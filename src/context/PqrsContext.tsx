@@ -32,9 +32,11 @@ import {
   setPqrsErrorMonitorEnabled,
   subscribePqrsSystemErrors,
 } from "@/lib/pqrsErrorBus";
+import { formatPqrsAttachmentsPreview } from "@/lib/pqrsMediaUtils";
 import { PqrsContext, type CreatePqrsInput } from "./pqrsContextDef";
 import { SystemErrorPqrsDialog } from "@/components/pqrs/SystemErrorPqrsDialog";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PendingSystemErrorReport,
   PqrsMessage,
@@ -236,7 +238,8 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
               toast.info("Nuevo mensaje en Buzón PQRS", {
                 description:
                   incomingMsg.body?.slice(0, 90) ||
-                  "Se recibió un pantallazo adjunto.",
+                  formatPqrsAttachmentsPreview(incomingMsg.attachments) ||
+                  "Se recibió un archivo adjunto.",
               });
             }
           },
@@ -323,6 +326,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
         isAutoError: input.isAutoError,
         errorContext: input.errorContext,
         screenshots: input.screenshots,
+        audios: input.audios,
       });
 
       queryClient.setQueryData(
@@ -351,6 +355,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
       ticketId: string,
       body: string,
       screenshots: CapturedScreenshot[] = [],
+      audios: CapturedAudio[] = [],
     ) => {
       if (!user?.id) {
         throw new Error("Sesión no disponible");
@@ -361,6 +366,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
         userId: user.id,
         body,
         screenshots,
+        audios,
       });
 
       queryClient.setQueryData(

@@ -41,8 +41,16 @@ import {
   PQRS_TYPE_META,
 } from "@/lib/pqrsConstants";
 import { captureAppScreenshot, fileToPqrsImage } from "@/lib/screenshotCapture";
+import { isAudioAttachment } from "@/lib/pqrsMediaUtils";
+import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
 import { PqrsAttachmentImage } from "./PqrsAttachmentImage";
+import { PqrsAudioPlayer } from "./PqrsAudioPlayer";
+import {
+  PqrsVoiceRecordButton,
+  PqrsVoiceRecordingBanner,
+} from "./PqrsVoiceRecorder";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PqrsMessage,
   PqrsStatus,
@@ -68,11 +76,19 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
   const [replyScreenshots, setReplyScreenshots] = useState<
     CapturedScreenshot[]
   >([]);
+  const [replyAudios, setReplyAudios] = useState<CapturedAudio[]>([]);
   const [showTechReport, setShowTechReport] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  const voiceRecorder = useVoiceRecorder({
+    onCaptured: (audio) => {
+      setReplyAudios((prev) => [...prev, audio]);
+      toast.success("Nota de voz lista para enviar");
+    },
+  });
 
   const { data: messages = [], isLoading: loadingMessages } = useQuery<
     PqrsMessage[]
@@ -190,13 +206,17 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
   const handleSendReply = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const clean = replyBody.trim();
-    if (!clean && replyScreenshots.length === 0) return;
+    if (!clean && replyScreenshots.length === 0 && replyAudios.length === 0) {
+      return;
+    }
 
     setIsSending(true);
     try {
-      await sendMessage(ticket.id, clean, replyScreenshots);
+      await sendMessage(ticket.id, clean, replyScreenshots, replyAudios);
+      replyAudios.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       setReplyBody("");
       setReplyScreenshots([]);
+      setReplyAudios([]);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "No se pudo enviar la respuesta",
@@ -410,6 +430,12 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
             const attachments = Array.isArray(msg.attachments)
               ? msg.attachments
               : [];
+            const imageAttachments = attachments.filter(
+              (att) => !isAudioAttachment(att),
+            );
+            const audioAttachments = attachments.filter((att) =>
+              isAudioAttachment(att),
+            );
 
             return (
               <div
@@ -448,9 +474,21 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
                     </p>
                   )}
 
-                  {attachments.length > 0 && (
+                  {audioAttachments.length > 0 && (
+                    <div className="space-y-2">
+                      {audioAttachments.map((att) => (
+                        <PqrsAudioPlayer
+                          key={att.path}
+                          attachment={att}
+                          variant={isMine ? "sent" : "received"}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {imageAttachments.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {attachments.map((att) => (
+                      {imageAttachments.map((att) => (
                         <PqrsAttachmentImage key={att.path} attachment={att} />
                       ))}
                     </div>
@@ -491,6 +529,33 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
         onSubmit={handleSendReply}
         className="p-3.5 sm:p-4 border-t border-slate-100 bg-white space-y-2.5"
       >
+        {voiceRecorder.isRecording && (
+          <PqrsVoiceRecordingBanner
+            elapsedSeconds={voiceRecorder.elapsedSeconds}
+            liveLevels={voiceRecorder.liveLevels}
+            onCancel={voiceRecorder.cancelRecording}
+            onFinish={voiceRecorder.stopAndSave}
+          />
+        )}
+
+        {replyAudios.length > 0 && (
+          <div className="flex flex-wrap gap-2 pb-1">
+            {replyAudios.map((audio) => (
+              <PqrsAudioPlayer
+                key={audio.id}
+                draftAudio={audio}
+                variant="draft"
+                onRemoveDraft={() => {
+                  URL.revokeObjectURL(audio.previewUrl);
+                  setReplyAudios((prev) =>
+                    prev.filter((a) => a.id !== audio.id),
+                  );
+                }}
+              />
+            ))}
+          </div>
+        )}
+
         {replyScreenshots.length > 0 && (
           <div className="flex flex-wrap gap-2 pb-1">
             {replyScreenshots.map((shot) => (
@@ -538,6 +603,13 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 pb-0.5">
+            <PqrsVoiceRecordButton
+              compact
+              disabled={isSending}
+              isRecording={voiceRecorder.isRecording}
+              onStart={() => void voiceRecorder.startRecording()}
+            />
+
             <Button
               type="button"
               variant="outline"
@@ -575,7 +647,10 @@ export function PqrsThreadChat({ ticket, onBackMobile }: PqrsThreadChatProps) {
               type="submit"
               disabled={
                 isSending ||
-                (!replyBody.trim() && replyScreenshots.length === 0)
+                voiceRecorder.isRecording ||
+                (!replyBody.trim() &&
+                  replyScreenshots.length === 0 &&
+                  replyAudios.length === 0)
               }
               className="h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold gap-1.5 shadow-xs"
             >

@@ -47,7 +47,14 @@ import { captureAppScreenshot, fileToPqrsImage } from "@/lib/screenshotCapture";
 import { useAuth } from "@/context/AuthContext";
 import { useStore } from "@/context/StoreContext";
 import { useCompany } from "@/context/CompanyContext";
+import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
+import { PqrsAudioPlayer } from "./PqrsAudioPlayer";
+import {
+  PqrsVoiceRecordButton,
+  PqrsVoiceRecordingBanner,
+} from "./PqrsVoiceRecorder";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PendingSystemErrorReport,
   PqrsErrorContext,
@@ -80,9 +87,17 @@ export function SystemErrorPqrsDialog({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [screenshots, setScreenshots] = useState<CapturedScreenshot[]>([]);
+  const [audios, setAudios] = useState<CapturedAudio[]>([]);
   const [showTechDetails, setShowTechDetails] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
+
+  const voiceRecorder = useVoiceRecorder({
+    onCaptured: (audio) => {
+      setAudios((prev) => [...prev, audio]);
+      toast.success("Nota de voz adjuntada");
+    },
+  });
 
   useEffect(() => {
     if (!report) return;
@@ -93,6 +108,7 @@ export function SystemErrorPqrsDialog({
     setSubject(report.suggestedSubject);
     setBody(report.suggestedBody);
     setScreenshots(report.screenshot ? [report.screenshot] : []);
+    setAudios([]);
     setShowTechDetails(false);
     setIsSending(false);
   }, [report]);
@@ -102,6 +118,11 @@ export function SystemErrorPqrsDialog({
   const selectedModule = getPqrsModuleMeta(moduleKey);
 
   const handleClose = () => {
+    if (voiceRecorder.isRecording) {
+      voiceRecorder.cancelRecording();
+    }
+    audios.forEach((a) => URL.revokeObjectURL(a.previewUrl));
+    setAudios([]);
     onDismiss(muteForSession);
   };
 
@@ -149,8 +170,10 @@ export function SystemErrorPqrsDialog({
       toast.error("Por favor ingresa un asunto de al menos 3 caracteres.");
       return;
     }
-    if (!cleanBody && screenshots.length === 0) {
-      toast.error("Agrega una descripción o al menos un pantallazo.");
+    if (!cleanBody && screenshots.length === 0 && audios.length === 0) {
+      toast.error(
+        "Agrega una descripción, graba un audio o adjunta al menos un pantallazo.",
+      );
       return;
     }
 
@@ -196,8 +219,11 @@ export function SystemErrorPqrsDialog({
         isAutoError: true,
         errorContext,
         screenshots,
+        audios,
       });
 
+      audios.forEach((a) => URL.revokeObjectURL(a.previewUrl));
+      setAudios([]);
       toast.success(`PQRS enviado a ${superAdminName}`, {
         description: "El informe y el pantallazo se enviaron correctamente.",
         action: {
@@ -406,20 +432,28 @@ export function SystemErrorPqrsDialog({
                 />
               </div>
 
-              {/* Pantallazos */}
-              <div className="space-y-2">
+              {/* Pantallazos y Notas de Voz */}
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                     <Paperclip className="size-3.5 text-slate-500" />
-                    <span>Pantallazos adjuntos ({screenshots.length})</span>
+                    <span>
+                      Adjuntos ({screenshots.length} imagen(es) ·{" "}
+                      {audios.length} audio(s))
+                    </span>
                   </Label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <PqrsVoiceRecordButton
+                      disabled={isSending}
+                      isRecording={voiceRecorder.isRecording}
+                      onStart={() => void voiceRecorder.startRecording()}
+                    />
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={handleRetakeScreenshot}
-                      disabled={isCapturing}
+                      disabled={isCapturing || isSending}
                       className="h-8 rounded-xl text-[11px] font-semibold gap-1 border-slate-200"
                     >
                       {isCapturing ? (
@@ -445,6 +479,33 @@ export function SystemErrorPqrsDialog({
                     </label>
                   </div>
                 </div>
+
+                {voiceRecorder.isRecording && (
+                  <PqrsVoiceRecordingBanner
+                    elapsedSeconds={voiceRecorder.elapsedSeconds}
+                    liveLevels={voiceRecorder.liveLevels}
+                    onCancel={voiceRecorder.cancelRecording}
+                    onFinish={voiceRecorder.stopAndSave}
+                  />
+                )}
+
+                {audios.length > 0 && (
+                  <div className="flex flex-wrap gap-2.5">
+                    {audios.map((audio) => (
+                      <PqrsAudioPlayer
+                        key={audio.id}
+                        draftAudio={audio}
+                        variant="draft"
+                        onRemoveDraft={() => {
+                          URL.revokeObjectURL(audio.previewUrl);
+                          setAudios((prev) =>
+                            prev.filter((a) => a.id !== audio.id),
+                          );
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
 
                 {screenshots.length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -511,7 +572,7 @@ export function SystemErrorPqrsDialog({
               </Button>
               <Button
                 type="button"
-                disabled={isSending}
+                disabled={isSending || voiceRecorder.isRecording}
                 onClick={handleSend}
                 className="rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white gap-1.5 shadow-sm px-5"
               >

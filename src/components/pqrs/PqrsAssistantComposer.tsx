@@ -35,7 +35,14 @@ import {
   PQRS_TYPE_META,
 } from "@/lib/pqrsConstants";
 import { captureAppScreenshot, fileToPqrsImage } from "@/lib/screenshotCapture";
+import { useVoiceRecorder } from "@/hooks/useVoiceRecorder";
+import { PqrsAudioPlayer } from "./PqrsAudioPlayer";
+import {
+  PqrsVoiceRecordButton,
+  PqrsVoiceRecordingBanner,
+} from "./PqrsVoiceRecorder";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PqrsPriority,
   PqrsTicket,
@@ -76,8 +83,16 @@ export function PqrsAssistantComposer({
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [screenshots, setScreenshots] = useState<CapturedScreenshot[]>([]);
+  const [audios, setAudios] = useState<CapturedAudio[]>([]);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const voiceRecorder = useVoiceRecorder({
+    onCaptured: (audio) => {
+      setAudios((prev) => [...prev, audio]);
+      toast.success("Nota de voz adjuntada");
+    },
+  });
 
   useEffect(() => {
     if (isSuperAdmin && !recipientId && otherAdminContacts.length > 0) {
@@ -167,8 +182,10 @@ export function PqrsAssistantComposer({
       return;
     }
 
-    if (!cleanBody && screenshots.length === 0) {
-      toast.error("Escribe tu mensaje o adjunta al menos un pantallazo.");
+    if (!cleanBody && screenshots.length === 0 && audios.length === 0) {
+      toast.error(
+        "Escribe tu mensaje, graba un audio o adjunta al menos un pantallazo.",
+      );
       return;
     }
 
@@ -191,8 +208,10 @@ export function PqrsAssistantComposer({
           : (superAdminContact?.id ?? null),
         isAutoError: false,
         screenshots,
+        audios,
       });
 
+      audios.forEach((a) => URL.revokeObjectURL(a.previewUrl));
       toast.success("PQRS enviado correctamente", {
         description: `Código ${ticket.ticket_code} · Destinatario: ${targetRecipientLabel}`,
       });
@@ -423,20 +442,25 @@ export function PqrsAssistantComposer({
             />
           </div>
 
-          {/* Adjuntar / Capturar pantallazos */}
+          {/* Adjuntar / Capturar pantallazos y Notas de voz */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-slate-500">
-                Pantallazos adjuntos ({screenshots.length}) · PNG, JPG o WEBP
-                hasta 5 MB
+                Adjuntos: {screenshots.length} imagen(es) · {audios.length}{" "}
+                nota(s) de voz
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <PqrsVoiceRecordButton
+                  disabled={isSubmitting}
+                  isRecording={voiceRecorder.isRecording}
+                  onStart={() => void voiceRecorder.startRecording()}
+                />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleCaptureNow}
-                  disabled={isCapturing}
+                  disabled={isCapturing || isSubmitting}
                   className="h-8 rounded-xl text-[11px] font-semibold gap-1.5 border-slate-200 text-slate-700"
                 >
                   {isCapturing ? (
@@ -462,6 +486,33 @@ export function PqrsAssistantComposer({
                 </label>
               </div>
             </div>
+
+            {voiceRecorder.isRecording && (
+              <PqrsVoiceRecordingBanner
+                elapsedSeconds={voiceRecorder.elapsedSeconds}
+                liveLevels={voiceRecorder.liveLevels}
+                onCancel={voiceRecorder.cancelRecording}
+                onFinish={voiceRecorder.stopAndSave}
+              />
+            )}
+
+            {audios.length > 0 && (
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                {audios.map((audio) => (
+                  <PqrsAudioPlayer
+                    key={audio.id}
+                    draftAudio={audio}
+                    variant="draft"
+                    onRemoveDraft={() => {
+                      URL.revokeObjectURL(audio.previewUrl);
+                      setAudios((prev) =>
+                        prev.filter((a) => a.id !== audio.id),
+                      );
+                    }}
+                  />
+                ))}
+              </div>
+            )}
 
             {screenshots.length > 0 && (
               <div className="flex flex-wrap gap-2.5 pt-1">
@@ -517,7 +568,7 @@ export function PqrsAssistantComposer({
           )}
           <Button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || voiceRecorder.isRecording}
             className="rounded-xl text-xs font-bold bg-teal-600 hover:bg-teal-700 text-white gap-1.5 px-5 shadow-xs"
           >
             {isSubmitting ? (

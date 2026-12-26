@@ -252,6 +252,7 @@ export type {
   PqrsMessage,
   PqrsContact,
   CapturedScreenshot,
+  CapturedAudio,
   PqrsModuleOption,
   PendingSystemErrorReport,
 } from "./pqrs.types";

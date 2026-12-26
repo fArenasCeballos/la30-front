@@ -31,10 +31,48 @@ export const APP_UPDATES: AppUpdate[] = [
     version: `v${pkg.version}`,
     date: "26 de Diciembre, 2026",
     isoDate: "2026-12-26",
+    title: "Notas de Voz y Reproductor de Audio Integrado en PQRS",
+    subtitle:
+      "Ahora todo el equipo puede grabar audios directamente en sus reportes y respuestas PQRS con onda visual en vivo y reproductor limpio con control de velocidad.",
+    badgeText: `Audio PQRS v${pkg.version}`,
+    badgeType: "purple",
+    gradientTheme: "purple",
+    isMajor: true,
+    summary:
+      "Se incorporó grabación de notas de voz en tiempo real y un reproductor visual personalizado dentro de PQRS (nuevo reporte, chat en vivo y diálogo automático de fallos), con compatibilidad multi-dispositivo (Chrome e iOS Safari), onda interactiva de progreso y control de velocidad 1x / 1.5x / 2x.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Grabadora de Voz Integrada en Vivo",
+        description:
+          "Graba explicaciones de voz desde el asistente PQRS, el chat o el reporte automático de fallos, con medidor de onda en vivo y escucha previa antes de enviar.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Reproductor con Onda Interactiva y Velocidad (1x / 1.5x / 2x)",
+        description:
+          "Reproduce las notas de voz recibidas directamente en el hilo con barra de progreso por onda, duración exacta y descarga segura vía URL firmada.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Almacenamiento Privado y Previsualizaciones de Audio",
+        description:
+          "El buzón PQRS muestra el resumen con duración de la nota de voz (🎤 Nota de voz) y protege todos los audios en el bucket privado de Supabase.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.4.0",
+    version: "v3.4.0",
+    date: "26 de Diciembre, 2026",
+    isoDate: "2026-12-26",
     title: "PQRS y Auto-Reporte de Fallos Disponible para Todo el POS",
     subtitle:
       "Meseros, Caja y Cocina ahora cuentan con acceso directo al buzón PQRS y al reporte automático de incidencias y pantallazos hacia Soporte.",
-    badgeText: `PQRS POS v${pkg.version}`,
+    badgeText: "PQRS POS v3.4.0",
     badgeType: "emerald",
     gradientTheme: "emerald",
     isMajor: true,

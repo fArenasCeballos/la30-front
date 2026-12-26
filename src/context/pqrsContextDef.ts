@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import type {
+  CapturedAudio,
   CapturedScreenshot,
   PendingSystemErrorReport,
   PqrsContact,
@@ -22,6 +23,7 @@ export interface CreatePqrsInput {
   isAutoError?: boolean;
   errorContext?: PqrsErrorContext | null;
   screenshots?: CapturedScreenshot[];
+  audios?: CapturedAudio[];
 }
 
 export interface PqrsContextValue {
@@ -43,6 +45,7 @@ export interface PqrsContextValue {
     ticketId: string,
     body: string,
     screenshots?: CapturedScreenshot[],
+    audios?: CapturedAudio[],
   ) => Promise<PqrsMessage>;
   markTicketRead: (ticketId: string) => Promise<void>;
   updateTicketStatus: (
