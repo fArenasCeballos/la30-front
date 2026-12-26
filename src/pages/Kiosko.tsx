@@ -55,6 +55,13 @@ import { getOptimizedImageUrl } from "@/lib/imageUtils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  resolveInitialKioskoDraft,
+  resolveKioskoSubmissionLocator,
+  shouldPersistKioskoDraft,
+  type KioskoCartDraft,
+  type KioskoStep,
+} from "@/lib/kioskoDraftUtils";
 
 interface CartItem {
   id: string;
@@ -68,27 +75,7 @@ interface CartItem {
 // --- Cart persistence via sessionStorage ---
 const CART_STORAGE_KEY = "la30_kiosko_draft";
 
-interface CartDraft {
-  locator: string;
-  step: "locator" | "menu" | "confirm";
-  orderNotes: string;
-  items: {
-    productId: string;
-    quantity: number;
-    notes?: string;
-    unitPrice: number;
-    customizationValues?: CustomizationValues;
-  }[];
-  isDeliveryOrder?: boolean;
-  deliveryName?: string;
-  deliveryAddress?: string;
-  deliveryPhone?: string;
-  deliveryFee?: number;
-  selectedZoneId?: string;
-  driverId?: string;
-}
-
-function saveDraft(draft: CartDraft) {
+function saveDraft(draft: KioskoCartDraft) {
   try {
     sessionStorage.setItem(CART_STORAGE_KEY, JSON.stringify(draft));
   } catch {
@@ -96,11 +83,11 @@ function saveDraft(draft: CartDraft) {
   }
 }
 
-function loadDraft(): CartDraft | null {
+function loadDraft(): KioskoCartDraft | null {
   try {
     const raw = sessionStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as CartDraft;
+    return JSON.parse(raw) as KioskoCartDraft;
   } catch {
     return null;
   }
@@ -158,35 +145,35 @@ export default function Kiosko() {
 
   // Initialize from draft if available (and not in edit mode)
   const savedDraft = !editOrderId ? loadDraft() : null;
+  const initialDraft = resolveInitialKioskoDraft(savedDraft, {
+    currentStoreId: storeId,
+    isDeliveryStore: isDeliveryMode,
+  });
 
-  const [locator, setLocator] = useState(savedDraft?.locator ?? "");
+  const [locator, setLocator] = useState(initialDraft.locator);
   const [activeCategory, setActiveCategory] = useState<string>("");
   const [cart, setCart] = useState<CartItem[]>([]); // rehydrated in useEffect below
-  const [step, setStep] = useState<"locator" | "menu" | "confirm">(
-    savedDraft?.step ?? "locator",
-  );
+  const [step, setStep] = useState<KioskoStep>(initialDraft.step);
   const [isDeliveryOrder, setIsDeliveryOrder] = useState(
-    savedDraft?.isDeliveryOrder ?? false,
+    initialDraft.isDeliveryOrder,
   );
-  const [deliveryName, setDeliveryName] = useState(
-    savedDraft?.deliveryName ?? "",
-  );
+  const [deliveryName, setDeliveryName] = useState(initialDraft.deliveryName);
   const [deliveryAddress, setDeliveryAddress] = useState(
-    savedDraft?.deliveryAddress ?? "",
+    initialDraft.deliveryAddress,
   );
   const [deliveryPhone, setDeliveryPhone] = useState(
-    savedDraft?.deliveryPhone ?? "",
+    initialDraft.deliveryPhone,
   );
   const [deliveryFee, setDeliveryFee] = useState<number>(
-    savedDraft?.deliveryFee ?? 0,
+    initialDraft.deliveryFee,
   );
   const [selectedZoneId, setSelectedZoneId] = useState<string | undefined>(
-    savedDraft?.selectedZoneId,
+    initialDraft.selectedZoneId,
   );
   const [driverId, setDriverId] = useState<string | undefined>(
-    savedDraft?.driverId,
+    initialDraft.driverId,
   );
-  const [orderNotes, setOrderNotes] = useState(savedDraft?.orderNotes ?? "");
+  const [orderNotes, setOrderNotes] = useState(initialDraft.orderNotes);
   const [customizingProduct, setCustomizingProduct] =
     useState<ProductWithCategory | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -274,10 +261,17 @@ export default function Kiosko() {
   useEffect(() => {
     if (draftHydrated || editOrderId || products.length === 0) return;
     const draft = loadDraft();
+    const resolved = resolveInitialKioskoDraft(draft, {
+      currentStoreId: storeId,
+      isDeliveryStore: isDeliveryMode,
+    });
 
     // Use setTimeout to avoid synchronous cascading renders
     setTimeout(() => {
-      if (!draft || draft.items.length === 0) {
+      if (!draft || !resolved.shouldHydrateItems) {
+        if (draft && !resolved.shouldHydrateItems) {
+          clearDraft();
+        }
         setDraftHydrated(true);
         return;
       }
@@ -321,19 +315,26 @@ export default function Kiosko() {
       }
       setDraftHydrated(true);
     }, 0);
-  }, [products, draftHydrated, editOrderId]);
+  }, [products, draftHydrated, editOrderId, storeId, isDeliveryMode]);
 
   // Persist cart state to sessionStorage on every change
   useEffect(() => {
     if (!draftHydrated && !editOrderId) return; // don't overwrite before hydration
     if (editOrderId) return; // don't persist edit mode
-    if (cart.length === 0 && step === "locator" && !locator) {
+    if (
+      !shouldPersistKioskoDraft({
+        cartLength: cart.length,
+        step,
+        locator,
+      })
+    ) {
       clearDraft();
       return;
     }
     saveDraft({
+      storeId: storeId ?? undefined,
       locator,
-      step,
+      step: locator.trim() ? step : "locator",
       orderNotes,
       isDeliveryOrder,
       deliveryName,
@@ -351,6 +352,7 @@ export default function Kiosko() {
       })),
     });
   }, [
+    storeId,
     cart,
     locator,
     step,
@@ -581,6 +583,19 @@ export default function Kiosko() {
       return;
     }
 
+    const effectiveLocator = resolveKioskoSubmissionLocator({
+      locator,
+      isDeliveryOrder,
+      editOrderId,
+      nextDeliveryLocator,
+    });
+
+    if (!effectiveLocator) {
+      toast.error("El localizador es obligatorio. Ingresa uno para continuar.");
+      setStep("locator");
+      return;
+    }
+
     // Delivery validation
     if (isDeliveryOrder) {
       if (
@@ -607,10 +622,19 @@ export default function Kiosko() {
         notes: item.notes || undefined,
       }));
 
+      const resetOrderState = () => {
+        setCart([]);
+        setLocator("");
+        setStep("locator");
+        setOrderNotes("");
+        setIsDeliveryOrder(false);
+        clearDraft();
+      };
+
       if (editOrderId) {
         await updateOrder(
           editOrderId,
-          locator,
+          effectiveLocator,
           itemsForDb,
           orderNotes,
           isDeliveryOrder
@@ -623,11 +647,7 @@ export default function Kiosko() {
               }
             : undefined,
         );
-        setCart([]);
-        setLocator("");
-        setOrderNotes("");
-        setIsDeliveryOrder(false);
-        clearDraft();
+        resetOrderState();
         if (isDeliveryOrder) {
           navigate("/domicilios");
         } else {
@@ -635,9 +655,8 @@ export default function Kiosko() {
         }
         return;
       } else if (isDeliveryOrder) {
-        const deliveryLocator = nextDeliveryLocator;
         const ok = await addDeliveryOrder(
-          deliveryLocator,
+          effectiveLocator,
           itemsForDb,
           {
             name: deliveryName,
@@ -653,23 +672,16 @@ export default function Kiosko() {
         setDeliveryAddress("");
         setDeliveryPhone("");
         setDeliveryFee(0);
+        setSelectedZoneId(undefined);
         setDriverId(undefined);
+        resetOrderState();
         navigate("/domicilios");
       } else {
-        const ok = await addOrder(locator, itemsForDb, orderNotes);
+        const ok = await addOrder(effectiveLocator, itemsForDb, orderNotes);
         if (!ok) return;
-      }
-      setCart([]);
-      setLocator("");
-      setOrderNotes("");
-      setIsDeliveryOrder(false);
-      clearDraft();
-
-      if (!isDeliveryOrder) {
+        resetOrderState();
         if (user?.role === "caja" || user?.role === "admin") {
           navigate("/caja");
-        } else {
-          setStep("locator");
         }
       }
     } catch {
@@ -904,11 +916,12 @@ export default function Kiosko() {
                             isDeliveryOrder ? "text-purple-600" : "text-primary",
                           )}
                         >
-                          {isDeliveryOrder
-                            ? editOrderId
-                              ? locator
-                              : nextDeliveryLocator
-                            : locator}
+                          {resolveKioskoSubmissionLocator({
+                            locator,
+                            isDeliveryOrder,
+                            editOrderId,
+                            nextDeliveryLocator,
+                          }) || "—"}
                         </span>
                       </div>
                       <div>
@@ -1197,7 +1210,7 @@ export default function Kiosko() {
                       }
                       return;
                     }
-                    if (cart.length > 0) {
+                    if (cart.length > 0 && locator.trim()) {
                       toast.info(
                         "Limpia el carrito para cambiar de localizador",
                       );

@@ -546,11 +546,20 @@ export function translateSystemErrorToSpanish(
     spanishSummary =
       "Un archivo de la pantalla no cargó correctamente (posible caché desactualizada tras un despliegue).";
     suggestedPriority = "media";
+  } else if (lower.includes("p0001")) {
+    spanishSummary =
+      "El servidor rechazó la operación porque faltó un dato obligatorio o no cumplió una regla de validación.";
+    suggestedPriority = "media";
   } else if (
     lower.includes("cannot read properties") ||
+    lower.includes("cannot read property") ||
     lower.includes("is not a function") ||
-    lower.includes("undefined") ||
-    lower.includes("null")
+    lower.includes("is not defined") ||
+    lower.includes("is undefined") ||
+    lower.includes("null is not an object") ||
+    lower.includes("undefined is not an object") ||
+    lower.includes("typeerror") ||
+    lower.includes("referenceerror")
   ) {
     spanishSummary =
       "La interfaz encontró un dato inesperado o incompleto al intentar renderizar este módulo.";

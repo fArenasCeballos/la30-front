@@ -29,13 +29,52 @@ export const APP_UPDATES: AppUpdate[] = [
   {
     id: `update-v${pkg.version}`,
     version: `v${pkg.version}`,
+    date: "26 de Diciembre, 2026",
+    isoDate: "2026-12-26",
+    title:
+      "Corrección de Localizador en Kiosko y Clasificación de Validaciones PQRS",
+    subtitle:
+      "Se eliminó el error que impedía enviar pedidos desde Caja/Admin por pérdida del localizador y se mejoró el diagnóstico automático en PQRS.",
+    badgeText: `Kiosko v${pkg.version}`,
+    badgeType: "amber",
+    gradientTheme: "sunset",
+    isMajor: false,
+    summary:
+      "Se corrigió el manejo de borradores y navegación de Kiosko al completar un pedido desde roles de Caja y Administración para evitar que el siguiente pedido salte el paso de localizador, junto con validaciones preventivas y clasificación precisa de errores P0001 en PQRS.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Estabilidad de Localizador y Borradores en Kiosko",
+        description:
+          "Al enviar un pedido desde Caja o Administración, el flujo regresa limpiamente al paso de localizador sin guardar borradores vacíos ni mezclar borradores entre sedes.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Validación Preventiva sin Pérdida de Carrito",
+        description:
+          "Si un pedido intenta confirmarse sin localizador, el sistema solicita ingresarlo antes de enviarlo al servidor y permite volver al paso de localizador conservando los productos.",
+        category: "improvement",
+        highlight: true,
+      },
+      {
+        title: "Diagnóstico Preciso de Validaciones en PQRS",
+        description:
+          "Los errores de validación de negocio (P0001) ahora se describen correctamente en español en lugar de reportarse como fallos de renderizado de interfaz.",
+        category: "fix",
+      },
+    ],
+  },
+  {
+    id: "update-v3.3.0",
+    version: "v3.3.0",
     date: "25 de Diciembre, 2026",
     isoDate: "2026-12-25",
     title:
       "Nuevo Módulo PQRS Privado, Buzón en Notificaciones y Auto-Diagnóstico",
     subtitle:
       "Canal privado tipo chat entre administradores de La 30 y Andrés Felipe Arenas con selección de módulos, pantallazos, buzón de respuestas y captura automática ante fallos.",
-    badgeText: `PQRS v${pkg.version}`,
+    badgeText: "PQRS v3.3.0",
     badgeType: "primary",
     gradientTheme: "ocean",
     isMajor: true,

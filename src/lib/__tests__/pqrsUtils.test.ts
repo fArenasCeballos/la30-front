@@ -254,6 +254,31 @@ describe("pqrs error inference, Spanish translation, and monitor bus", () => {
     );
     expect(networkErr.spanishSummary).toContain("conexión");
     expect(networkErr.suggestedPriority).toBe("alta");
+
+    const p0001ValidationErr = translateSystemErrorToSpanish(
+      new Error(
+        'HTTP 400: {"code":"P0001","details":null,"hint":null,"message":"El localizador es obligatorio"}',
+      ),
+      "Kiosko / Toma de Pedidos",
+      400,
+    );
+    expect(p0001ValidationErr.spanishSummary).toContain("regla de validación");
+    expect(p0001ValidationErr.spanishSummary).not.toContain("renderizar");
+    expect(p0001ValidationErr.suggestedPriority).toBe("media");
+
+    const jsonWithNullFieldErr = translateSystemErrorToSpanish(
+      new Error('HTTP 400: {"details":null,"message":"Solicitud inválida"}'),
+      "Caja y Cobros",
+      400,
+    );
+    expect(jsonWithNullFieldErr.spanishSummary).not.toContain("renderizar");
+
+    const jsRuntimeNullErr = translateSystemErrorToSpanish(
+      new TypeError("Cannot read properties of null (reading 'id')"),
+      "Kiosko / Toma de Pedidos",
+    );
+    expect(jsRuntimeNullErr.spanishSummary).toContain("renderizar");
+    expect(jsRuntimeNullErr.suggestedPriority).toBe("alta");
   });
 
   it("ignores PQRS self-requests to prevent recursive loops", () => {
