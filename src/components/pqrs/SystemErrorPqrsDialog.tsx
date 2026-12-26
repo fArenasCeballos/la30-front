@@ -38,11 +38,13 @@ import {
   UserCheck,
 } from "lucide-react";
 import {
+  buildPqrsUrl,
   getPqrsModuleMeta,
   PQRS_MODULES,
   PQRS_PRIORITY_META,
 } from "@/lib/pqrsConstants";
 import { captureAppScreenshot, fileToPqrsImage } from "@/lib/screenshotCapture";
+import { useAuth } from "@/context/AuthContext";
 import { useStore } from "@/context/StoreContext";
 import { useCompany } from "@/context/CompanyContext";
 import type {
@@ -67,6 +69,7 @@ export function SystemErrorPqrsDialog({
   onSubmitReport,
 }: SystemErrorPqrsDialogProps) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { activeStore } = useStore();
   const { activeCompany } = useCompany();
 
@@ -200,7 +203,7 @@ export function SystemErrorPqrsDialog({
         action: {
           label: "Abrir PQRS",
           onClick: () =>
-            navigate(`/administracion?tab=pqrs&ticket=${ticketId}`),
+            navigate(buildPqrsUrl(user?.role, { ticketId })),
         },
       });
       onDismiss(false);
@@ -314,8 +317,8 @@ export function SystemErrorPqrsDialog({
                       Borrador Automático de PQRS
                     </DialogTitle>
                     <DialogDescription className="text-xs text-slate-500">
-                      Solo tú como Administrador puedes revisar, editar o enviar
-                      este reporte.
+                      Revisa, edita o envía este reporte privado directamente al
+                      soporte administrativo.
                     </DialogDescription>
                   </div>
                 </div>

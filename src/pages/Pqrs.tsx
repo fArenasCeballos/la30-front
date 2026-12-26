@@ -29,6 +29,7 @@ import { useAuth } from "@/context/AuthContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import {
   getOutgoingTicketReadState,
+  getPqrsRoleLabel,
   isTicketUnreadForUser,
   PQRS_STATUS_META,
   PQRS_TYPE_META,
@@ -43,6 +44,7 @@ export default function Pqrs() {
     hasPqrsAccess,
     isSuperAdmin,
     tickets,
+    contacts,
     otherAdminContacts,
     unreadPqrsCount,
     loadingTickets,
@@ -125,12 +127,11 @@ export default function Pqrs() {
           <Lock className="size-5" />
         </div>
         <h2 className="text-lg font-bold text-slate-900">
-          Módulo Exclusivo para Administradores de La 30
+          Módulo Exclusivo para Personal de La 30
         </h2>
         <p className="text-xs text-slate-500 leading-relaxed">
           Esta sección de Peticiones, Quejas, Reclamos y Sugerencias es privada
-          para cuentas administradoras autorizadas dentro de La 30 Perros y
-          Hamburguesas.
+          para el personal autorizado del POS de La 30 Perros y Hamburguesas.
         </p>
       </div>
     );
@@ -177,7 +178,7 @@ export default function Pqrs() {
               <span>
                 {isSuperAdmin
                   ? "Vista Super Admin · Todos los hilos"
-                  : "Canal Privado · Administradores La 30"}
+                  : "Canal Privado · Soporte POS La 30"}
               </span>
             </Badge>
             {unreadPqrsCount > 0 && (
@@ -191,7 +192,7 @@ export default function Pqrs() {
           </h1>
           <p className="text-xs text-slate-500">
             {isSuperAdmin
-              ? "Recibe, clasifica y responde en privado los reportes o pantallazos enviados por cualquier administrador."
+              ? "Recibe, clasifica y responde en privado los reportes o pantallazos enviados por administradores, cajeros, meseros o cocina."
               : "Envía peticiones, quejas, reclamos, sugerencias o pantallazos privados directamente a Andrés Felipe Arenas."}
           </p>
         </div>
@@ -216,7 +217,7 @@ export default function Pqrs() {
             className="h-10 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold gap-1.5 shadow-xs px-4"
           >
             <Plus className="size-4" />
-            <span>{isSuperAdmin ? "Escribir a un Admin" : "Nuevo PQRS"}</span>
+            <span>{isSuperAdmin ? "Escribir a un Usuario" : "Nuevo PQRS"}</span>
           </Button>
         </div>
       </div>
@@ -284,19 +285,22 @@ export default function Pqrs() {
                 onValueChange={setParticipantFilter}
               >
                 <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs font-medium">
-                  <SelectValue placeholder="Filtrar por administrador" />
+                  <SelectValue placeholder="Filtrar por usuario" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
                   <SelectItem value="all" className="text-xs font-semibold">
-                    Todos los administradores
+                    Todos los usuarios
                   </SelectItem>
-                  {otherAdminContacts.map((admin) => (
+                  {otherAdminContacts.map((contact) => (
                     <SelectItem
-                      key={admin.id}
-                      value={admin.id}
+                      key={contact.id}
+                      value={contact.id}
                       className="text-xs"
                     >
-                      {admin.name}
+                      {contact.name}
+                      {contact.role
+                        ? ` · ${getPqrsRoleLabel(contact.role)}`
+                        : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -332,6 +336,9 @@ export default function Pqrs() {
                 const counterpart = isSuperAdmin
                   ? getContactNameById(ticket.participant_admin_id)
                   : "Andrés Felipe Arenas";
+                const participantContact = isSuperAdmin
+                  ? contacts.find((c) => c.id === ticket.participant_admin_id)
+                  : undefined;
 
                 return (
                   <button
@@ -358,6 +365,11 @@ export default function Pqrs() {
                         <span className="text-xs font-bold text-slate-800 truncate">
                           · {counterpart}
                         </span>
+                        {participantContact?.role && (
+                          <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                            {getPqrsRoleLabel(participantContact.role)}
+                          </span>
+                        )}
                       </div>
                       <Badge
                         variant="outline"
@@ -488,7 +500,7 @@ export default function Pqrs() {
                 <Plus className="size-4" />
                 <span>
                   {isSuperAdmin
-                    ? "Enviar mensaje a un Admin"
+                    ? "Enviar mensaje a un Usuario"
                     : "Iniciar Nuevo PQRS"}
                 </span>
               </Button>

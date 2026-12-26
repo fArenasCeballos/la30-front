@@ -5,7 +5,9 @@ import { useNotifications } from "@/context/NotificationContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import { useAuth } from "@/context/AuthContext";
 import {
+  buildPqrsUrl,
   getOutgoingTicketReadState,
+  getPqrsRoleLabel,
   isTicketUnreadForUser,
   PQRS_STATUS_META,
 } from "@/lib/pqrsConstants";
@@ -141,16 +143,17 @@ export function NotificationBell({
   const handleOpenTicketInModule = (ticket: PqrsTicket) => {
     void markTicketRead(ticket.id);
     setOpen(false);
-    navigate(`/administracion?tab=pqrs&ticket=${ticket.id}`);
+    navigate(buildPqrsUrl(user?.role, { ticketId: ticket.id }));
   };
 
   const handleOpenNewForRecipient = (recipientId?: string) => {
     setOpen(false);
-    if (recipientId) {
-      navigate(`/administracion?tab=pqrs&new=1&recipient=${recipientId}`);
-    } else {
-      navigate("/administracion?tab=pqrs&new=1");
-    }
+    navigate(
+      buildPqrsUrl(user?.role, {
+        isNew: true,
+        recipientId: recipientId || undefined,
+      }),
+    );
   };
 
   const handleSendQuickReply = async (ticket: PqrsTicket) => {
@@ -482,7 +485,7 @@ export function NotificationBell({
           </>
         )}
 
-        {/* ═══ TAB 2: BUZÓN PQRS PRIVADO ENTRE ADMINISTRADORES ═══ */}
+        {/* ═══ TAB 2: BUZÓN PQRS PRIVADO POS LA 30 ═══ */}
         {section === "mailbox" && hasPqrsAccess && (
           <div className="flex flex-col">
             <div className="p-3.5 border-b border-slate-100 bg-slate-50/60 space-y-2.5">
@@ -507,7 +510,7 @@ export function NotificationBell({
                 )}
               </div>
 
-              {/* Super Admin: elegir cuenta administradora para escribirle */}
+              {/* Super Admin: elegir usuario del POS para escribirle */}
               {isSuperAdmin ? (
                 <div className="flex items-center gap-1.5">
                   <Select
@@ -515,16 +518,19 @@ export function NotificationBell({
                     onValueChange={setComposeTargetAdminId}
                   >
                     <SelectTrigger className="h-8 flex-1 rounded-xl border-slate-200 bg-white text-[11px] font-medium">
-                      <SelectValue placeholder="Elegir cuenta admin para escribir..." />
+                      <SelectValue placeholder="Elegir usuario para escribir..." />
                     </SelectTrigger>
                     <SelectContent className="rounded-xl">
-                      {otherAdminContacts.map((admin) => (
+                      {otherAdminContacts.map((contact) => (
                         <SelectItem
-                          key={admin.id}
-                          value={admin.id}
+                          key={contact.id}
+                          value={contact.id}
                           className="text-xs font-medium"
                         >
-                          {admin.name}
+                          {contact.name}
+                          {contact.role
+                            ? ` · ${getPqrsRoleLabel(contact.role)}`
+                            : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -565,8 +571,8 @@ export function NotificationBell({
                     Tu buzón PQRS está vacío
                   </p>
                   <p className="text-[11px] text-slate-400">
-                    Los mensajes nuevos o respuestas de administradores
-                    aparecerán aquí en tiempo real.
+                    Los mensajes nuevos o respuestas de soporte aparecerán aquí
+                    en tiempo real.
                   </p>
                 </div>
               ) : (
@@ -744,7 +750,7 @@ export function NotificationBell({
                 size="sm"
                 onClick={() => {
                   setOpen(false);
-                  navigate("/administracion?tab=pqrs");
+                  navigate(buildPqrsUrl(user?.role));
                 }}
                 className="w-full h-8 rounded-xl text-xs font-bold text-teal-700 border-teal-200/80 hover:bg-teal-50 gap-1.5"
               >

@@ -27,7 +27,9 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { usePqrs } from "@/hooks/usePqrs";
 import {
+  getPqrsDefaultModuleForRole,
   getPqrsModuleMeta,
+  getPqrsRoleLabel,
   PQRS_MODULES,
   PQRS_PRIORITY_META,
   PQRS_TYPE_META,
@@ -64,7 +66,9 @@ export function PqrsAssistantComposer({
     usePqrs();
 
   const [pqrsType, setPqrsType] = useState<PqrsType>("peticion");
-  const [moduleKey, setModuleKey] = useState<string>("caja");
+  const [moduleKey, setModuleKey] = useState<string>(() =>
+    getPqrsDefaultModuleForRole(user?.role),
+  );
   const [priority, setPriority] = useState<PqrsPriority>("media");
   const [recipientId, setRecipientId] = useState<string>(
     initialRecipientId || otherAdminContacts[0]?.id || "",
@@ -88,10 +92,10 @@ export function PqrsAssistantComposer({
   }, [initialRecipientId]);
 
   const selectedModule = getPqrsModuleMeta(moduleKey);
-  const firstName = user?.name?.trim().split(/\s+/)[0] || "Administrador";
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "Compañero";
   const targetRecipientLabel = isSuperAdmin
     ? otherAdminContacts.find((c) => c.id === recipientId)?.name ||
-      "Selecciona un administrador"
+      "Selecciona un usuario"
     : superAdminContact?.name || "Andrés Felipe Arenas (Super Admin)";
 
   const handleFiles = async (files: FileList | null) => {
@@ -169,7 +173,7 @@ export function PqrsAssistantComposer({
     }
 
     if (isSuperAdmin && !recipientId) {
-      toast.error("Selecciona la cuenta administradora destinataria.");
+      toast.error("Selecciona el usuario destinatario del mensaje.");
       return;
     }
 
@@ -261,16 +265,20 @@ export function PqrsAssistantComposer({
           {isSuperAdmin ? (
             <Select value={recipientId} onValueChange={setRecipientId}>
               <SelectTrigger className="h-10 rounded-xl border-slate-200 text-xs font-semibold bg-slate-50/60">
-                <SelectValue placeholder="Elegir administrador de La 30..." />
+                <SelectValue placeholder="Elegir usuario de La 30..." />
               </SelectTrigger>
               <SelectContent className="rounded-xl">
-                {otherAdminContacts.map((admin) => (
+                {otherAdminContacts.map((contact) => (
                   <SelectItem
-                    key={admin.id}
-                    value={admin.id}
+                    key={contact.id}
+                    value={contact.id}
                     className="text-xs font-medium"
                   >
-                    {admin.name} ({admin.email})
+                    {contact.name}
+                    {contact.role
+                      ? ` · ${getPqrsRoleLabel(contact.role)}`
+                      : ""}{" "}
+                    ({contact.email})
                   </SelectItem>
                 ))}
               </SelectContent>

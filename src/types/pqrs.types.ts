@@ -1,3 +1,5 @@
+import type { Enums } from "./database.types";
+
 export type PqrsType =
   "peticion" | "queja" | "reclamo" | "sugerencia" | "fallo_sistema";
 
@@ -80,6 +82,7 @@ export interface PqrsContact {
   id: string;
   name: string;
   email: string;
+  role?: Enums<"user_role">;
   is_super_admin: boolean;
 }
 

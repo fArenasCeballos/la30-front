@@ -31,11 +31,49 @@ export const APP_UPDATES: AppUpdate[] = [
     version: `v${pkg.version}`,
     date: "26 de Diciembre, 2026",
     isoDate: "2026-12-26",
+    title: "PQRS y Auto-Reporte de Fallos Disponible para Todo el POS",
+    subtitle:
+      "Meseros, Caja y Cocina ahora cuentan con acceso directo al buzón PQRS y al reporte automático de incidencias y pantallazos hacia Soporte.",
+    badgeText: `PQRS POS v${pkg.version}`,
+    badgeType: "emerald",
+    gradientTheme: "emerald",
+    isMajor: true,
+    summary:
+      "Se extendió el módulo PQRS a todo el equipo operativo de La 30 (Meseros, Caja y Cocina), permitiendo crear solicitudes manuales desde la navegación o campana de notificaciones y enviar reportes automáticos con captura e informe técnico ante cualquier error del sistema.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Acceso PQRS en Barra POS y Campana para Meseros, Caja y Cocina",
+        description:
+          "Nueva vista /pqrs accesible directamente para personal operativo, además de Buzón PQRS en la campana de notificaciones para escribir y responder en tiempo real.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Detección y Envío Automático de Incidencias en Operación",
+        description:
+          "Ante cualquier error en Kiosko, Caja, Domicilios o Cocina, el sistema arma el informe en español con pantallazo listo para enviar al Super Administrador.",
+        category: "feature",
+        highlight: true,
+      },
+      {
+        title: "Aislamiento Privado por Usuario y Seguridad RLS",
+        description:
+          "Cada cajero, mesero o cocinero solo visualiza sus propias conversaciones privadas con soporte, protegiendo las políticas RLS de tablas y pantallazos en Supabase.",
+        category: "system",
+      },
+    ],
+  },
+  {
+    id: "update-v3.3.1",
+    version: "v3.3.1",
+    date: "26 de Diciembre, 2026",
+    isoDate: "2026-12-26",
     title:
       "Corrección de Localizador en Kiosko y Clasificación de Validaciones PQRS",
     subtitle:
       "Se eliminó el error que impedía enviar pedidos desde Caja/Admin por pérdida del localizador y se mejoró el diagnóstico automático en PQRS.",
-    badgeText: `Kiosko v${pkg.version}`,
+    badgeText: "Kiosko v3.3.1",
     badgeType: "amber",
     gradientTheme: "sunset",
     isMajor: false,

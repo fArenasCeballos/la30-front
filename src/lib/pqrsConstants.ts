@@ -13,6 +13,55 @@ export const PQRS_LA30_COMPANY_ID = "c224d3fc-4c27-499c-b288-1f25087b9776";
 export const PQRS_SUPER_ADMIN_ID = "57bfa564-bb1d-4a05-849e-924fcf252d42";
 export const PQRS_SUPER_ADMIN_EMAIL = "andresfelipearenasceballos@gmail.com";
 
+export const PQRS_ALLOWED_ROLES = [
+  "admin",
+  "caja",
+  "mesero",
+  "cocina",
+] as const;
+
+export const PQRS_ROLE_LABELS: Record<string, string> = {
+  admin: "Admin",
+  caja: "Caja",
+  mesero: "Mesero",
+  cocina: "Cocina",
+  bodega: "Bodega",
+};
+
+export function getPqrsRoleLabel(role?: string | null): string {
+  if (!role) return "POS";
+  return PQRS_ROLE_LABELS[role] ?? role;
+}
+
+export function getPqrsDefaultModuleForRole(role?: string | null): string {
+  if (role === "mesero") return "kiosko";
+  if (role === "cocina") return "cocina";
+  return "caja";
+}
+
+export function buildPqrsUrl(
+  userRole?: string | null,
+  options?: { ticketId?: string; isNew?: boolean; recipientId?: string },
+): string {
+  const isAdmin = userRole === "admin";
+  const basePath = isAdmin ? "/administracion" : "/pqrs";
+  const params = new URLSearchParams();
+  if (isAdmin) {
+    params.set("tab", "pqrs");
+  }
+  if (options?.ticketId) {
+    params.set("ticket", options.ticketId);
+  }
+  if (options?.isNew) {
+    params.set("new", "1");
+  }
+  if (options?.recipientId) {
+    params.set("recipient", options.recipientId);
+  }
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
+
 /**
  * Correos autorizados exclusivamente para visualizar el banner emergente
  * del módulo PQRS al ingresar al Dashboard de La 30 Perros y Hamburguesas.
@@ -219,8 +268,8 @@ export function isPqrsSuperAdminUser(
 }
 
 /**
- * Solo los administradores activos con acceso a La 30 Perros y Hamburguesas
- * pueden ingresar al módulo PQRS y recibir alertas automáticas.
+ * Los usuarios activos del POS (admin, caja, mesero y cocina) con acceso a
+ * La 30 Perros y Hamburguesas pueden ingresar a PQRS y reportar fallos.
  */
 export function canAccessPqrs(
   user:
@@ -229,7 +278,13 @@ export function canAccessPqrs(
     | undefined,
   activeCompany: Pick<Company, "id" | "slug"> | null | undefined,
 ): boolean {
-  if (!user || !user.is_active || user.role !== "admin") return false;
+  if (!user || !user.is_active) return false;
+  if (!(PQRS_ALLOWED_ROLES as readonly string[]).includes(user.role)) {
+    return false;
+  }
+  if (normalizeEmail(user.email).endsWith("@la30app.local")) {
+    return false;
+  }
   if (!activeCompany || activeCompany.slug !== PQRS_LA30_COMPANY_SLUG) {
     return false;
   }

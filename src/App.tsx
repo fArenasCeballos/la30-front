@@ -28,6 +28,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const MisPedidos = lazy(() => import("./pages/MisPedidos"));
 const Domicilios = lazy(() => import("./pages/Domicilios"));
 const Administracion = lazy(() => import("./pages/Administracion"));
+const Pqrs = lazy(() => import("./pages/Pqrs"));
 const Consultas = lazy(() => import("./pages/Consultas"));
 const ConsumoInterno = lazy(() => import("./pages/ConsumoInterno"));
 const StoreSelector = lazy(() => import("./pages/StoreSelector"));
@@ -150,12 +151,7 @@ const App = () => {
                                 />
                                 <Route
                                   path="/pqrs"
-                                  element={
-                                    <Navigate
-                                      to="/administracion?tab=pqrs"
-                                      replace
-                                    />
-                                  }
+                                  element={<Pqrs />}
                                 />
                                 <Route
                                   path="/reporteria"

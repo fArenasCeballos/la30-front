@@ -18,11 +18,13 @@ import {
   Settings,
   MoreHorizontal,
   Building2,
+  MessageSquareHeart,
 } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { NavLink } from "@/components/NavLink";
 import type { UserRole, Store as StoreType } from "@/types";
 import { useCompany } from "@/context/CompanyContext";
+import { usePqrs } from "@/hooks/usePqrs";
 import { NotificationBell } from "./NotificationBell";
 import {
   AlertDialog,
@@ -89,6 +91,12 @@ const NAV_ITEMS: {
     label: "Consultas",
     icon: Search,
     roles: ["caja", "admin"],
+  },
+  {
+    to: "/pqrs",
+    label: "PQRS",
+    icon: MessageSquareHeart,
+    roles: ["mesero", "caja", "cocina"],
   },
 ];
 
@@ -174,6 +182,7 @@ export function AppLayout() {
   } = useCompany();
   const navigate = useNavigate();
   const location = useLocation();
+  const { hasPqrsAccess, unreadPqrsCount } = usePqrs();
   const isAdministracion = location.pathname.startsWith("/administracion");
   const ecosystem = location.pathname.startsWith("/kiosko")
     ? "kiosk"
@@ -381,6 +390,10 @@ export function AppLayout() {
   // Filter navigation items based on user role, active store, and caja ecosystem
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (!role) return false;
+
+    if (item.to === "/pqrs" && !hasPqrsAccess) {
+      return false;
+    }
 
     // Hide Domicilios module from the navbar if the active store is NOT "domicilios"
     if (item.to === "/domicilios" && activeStore?.slug !== "domicilios") {
@@ -621,6 +634,11 @@ export function AppLayout() {
                         )}
                       />
                       <span className="tracking-tight">{item.label}</span>
+                      {item.to === "/pqrs" && unreadPqrsCount > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[9px] font-black leading-tight">
+                          {unreadPqrsCount > 9 ? "9+" : unreadPqrsCount}
+                        </span>
+                      )}
                     </>
                   )}
                 </NavLink>
@@ -775,6 +793,11 @@ export function AppLayout() {
                       {isActive && (
                         <div className="absolute -bottom-1 size-1 rounded-full bg-teal-600 shadow-[0_0_6px_rgba(13,148,136,0.9)]" />
                       )}
+                      {item.to === "/pqrs" && unreadPqrsCount > 0 && (
+                        <span className="absolute -top-1.5 -right-2 min-w-4 h-4 px-1 rounded-full bg-teal-600 text-white text-[8px] font-black flex items-center justify-center ring-2 ring-white">
+                          {unreadPqrsCount > 9 ? "9+" : unreadPqrsCount}
+                        </span>
+                      )}
                     </div>
                     <span
                       className={cn(
@@ -849,7 +872,12 @@ export function AppLayout() {
                       )}
                     >
                       <item.icon className="size-4 shrink-0 text-slate-600" />
-                      <span>{item.label}</span>
+                      <span className="flex-1">{item.label}</span>
+                      {item.to === "/pqrs" && unreadPqrsCount > 0 && (
+                        <span className="px-1.5 py-0.2 rounded-full bg-teal-600 text-white text-[9px] font-black">
+                          {unreadPqrsCount > 9 ? "9+" : unreadPqrsCount}
+                        </span>
+                      )}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>

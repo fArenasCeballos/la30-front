@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
+  buildPqrsUrl,
   canAccessPqrs,
   canSeePqrsPromoBanner,
   getOutgoingTicketReadState,
+  getPqrsDefaultModuleForRole,
+  getPqrsRoleLabel,
   inferModuleFromLocation,
   isPqrsSuperAdminUser,
   isTicketUnreadForUser,
@@ -99,30 +102,95 @@ describe("pqrsConstants & access control", () => {
     role: "caja",
   });
 
+  const waiter = makeUser({
+    id: "waiter-1",
+    name: "Mesero La 30",
+    email: "mesero@example.com",
+    role: "mesero",
+  });
+
+  const kitchen = makeUser({
+    id: "kitchen-1",
+    name: "Cocina La 30",
+    email: "cocina@example.com",
+    role: "cocina",
+  });
+
+  const bodega = makeUser({
+    id: "bodega-1",
+    name: "Bodega La 30",
+    email: "bodega@example.com",
+    role: "bodega",
+  });
+
+  const appCustomer = makeUser({
+    id: "app-cust-1",
+    name: "cliente_3022083853",
+    email: "cliente_3022083853@la30app.local",
+    role: "mesero",
+    company_ids: null,
+  });
+
+  const miraVeWaiter = makeUser({
+    id: "mira-ve-waiter-1",
+    name: "Mesero Mira Ve",
+    email: "mesero.mv@example.com",
+    role: "mesero",
+    company_ids: [miraVeCompany.id],
+  });
+
   it("identifies Andres Felipe Arenas exclusively as Super Admin", () => {
     expect(isPqrsSuperAdminUser(andres)).toBe(true);
     expect(isPqrsSuperAdminUser(saraCarmona)).toBe(false);
     expect(isPqrsSuperAdminUser(otherLa30Admin)).toBe(false);
     expect(isPqrsSuperAdminUser(cashier)).toBe(false);
+    expect(isPqrsSuperAdminUser(waiter)).toBe(false);
+    expect(isPqrsSuperAdminUser(kitchen)).toBe(false);
   });
 
-  it("grants PQRS module access only to active La 30 admins", () => {
+  it("grants PQRS module access to active La 30 POS roles (admin, caja, mesero, cocina)", () => {
     expect(canAccessPqrs(andres, la30Company)).toBe(true);
     expect(canAccessPqrs(saraCarmona, la30Company)).toBe(true);
     expect(canAccessPqrs(saraMadrid, la30Company)).toBe(true);
     expect(canAccessPqrs(otherLa30Admin, la30Company)).toBe(true);
+    expect(canAccessPqrs(cashier, la30Company)).toBe(true);
+    expect(canAccessPqrs(waiter, la30Company)).toBe(true);
+    expect(canAccessPqrs(kitchen, la30Company)).toBe(true);
 
-    // Denied outside La 30 or for non-admins / Mirá Ve admins
+    // Denied outside La 30, for bodega, inactive users, app customers, or Mirá Ve staff
     expect(canAccessPqrs(andres, miraVeCompany)).toBe(false);
     expect(canAccessPqrs(miraVeAdmin, la30Company)).toBe(false);
     expect(canAccessPqrs(miraVeAdmin, miraVeCompany)).toBe(false);
-    expect(canAccessPqrs(cashier, la30Company)).toBe(false);
+    expect(canAccessPqrs(miraVeWaiter, la30Company)).toBe(false);
+    expect(canAccessPqrs(bodega, la30Company)).toBe(false);
+    expect(canAccessPqrs(appCustomer, la30Company)).toBe(false);
     expect(
       canAccessPqrs(
         makeUser({ email: "sara0304@gmail.com", is_active: false }),
         la30Company,
       ),
     ).toBe(false);
+  });
+
+  it("builds role-specific PQRS URLs and defaults cleanly", () => {
+    expect(buildPqrsUrl("admin", { ticketId: "t-1" })).toBe(
+      "/administracion?tab=pqrs&ticket=t-1",
+    );
+    expect(buildPqrsUrl("caja", { ticketId: "t-1" })).toBe(
+      "/pqrs?ticket=t-1",
+    );
+    expect(buildPqrsUrl("mesero", { isNew: true })).toBe("/pqrs?new=1");
+    expect(buildPqrsUrl("cocina")).toBe("/pqrs");
+
+    expect(getPqrsDefaultModuleForRole("mesero")).toBe("kiosko");
+    expect(getPqrsDefaultModuleForRole("cocina")).toBe("cocina");
+    expect(getPqrsDefaultModuleForRole("caja")).toBe("caja");
+    expect(getPqrsDefaultModuleForRole("admin")).toBe("caja");
+
+    expect(getPqrsRoleLabel("caja")).toBe("Caja");
+    expect(getPqrsRoleLabel("mesero")).toBe("Mesero");
+    expect(getPqrsRoleLabel("cocina")).toBe("Cocina");
+    expect(getPqrsRoleLabel("admin")).toBe("Admin");
   });
 
   it("restricts the automatic Dashboard promo banner solely to Andres, Sara Carmona, and Sara Madrid in La 30", () => {
@@ -133,6 +201,8 @@ describe("pqrsConstants & access control", () => {
     expect(canSeePqrsPromoBanner(otherLa30Admin, la30Company)).toBe(false);
     expect(canSeePqrsPromoBanner(miraVeAdmin, la30Company)).toBe(false);
     expect(canSeePqrsPromoBanner(cashier, la30Company)).toBe(false);
+    expect(canSeePqrsPromoBanner(waiter, la30Company)).toBe(false);
+    expect(canSeePqrsPromoBanner(kitchen, la30Company)).toBe(false);
     expect(canSeePqrsPromoBanner(andres, miraVeCompany)).toBe(false);
   });
 

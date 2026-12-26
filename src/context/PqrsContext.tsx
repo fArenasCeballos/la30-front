@@ -95,7 +95,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
     activeUserIdRef.current = user?.id ?? null;
   }, [user?.id]);
 
-  // ── Queries PQRS (solo si es admin autorizado de La 30) ──────────────────
+  // ── Queries PQRS (usuarios autorizados del POS de La 30) ──────────────────
   const ticketsQueryKey = useMemo(
     () => ["pqrs-tickets", user?.id ?? "anon", activeCompany?.id ?? "none"],
     [user?.id, activeCompany?.id],
@@ -142,11 +142,11 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
 
   const getContactNameById = useCallback(
     (id?: string | null) => {
-      if (!id) return "Administrador";
+      if (!id) return "Usuario";
       const found = contacts.find((c) => c.id === id);
       if (found) return found.name;
       if (user && user.id === id) return user.name;
-      return "Administrador La 30";
+      return "Usuario La 30";
     },
     [contacts, user],
   );
@@ -252,7 +252,7 @@ export function PqrsProvider({ children }: { children: React.ReactNode }) {
     };
   }, [hasPqrsAccess, user?.id, queryClient, ticketsQueryKey]);
 
-  // ── Monitor automático de fallos del sistema (solo Admins La 30) ────────────
+  // ── Monitor automático de fallos del sistema (usuarios POS La 30) ───────────
   useEffect(() => {
     setPqrsErrorMonitorEnabled(hasPqrsAccess);
     if (!hasPqrsAccess) {
