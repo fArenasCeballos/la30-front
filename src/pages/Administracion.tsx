@@ -403,11 +403,11 @@ export default function Administracion() {
       {/* Desktop & iPad Landscape Sidebar (lg:) with Collapsible Mode */}
       <aside
         className={cn(
-          "hidden lg:flex bg-white border-r border-slate-200/80 shrink-0 flex-col justify-between py-4 transition-all duration-300 sticky top-14 lg:top-16 2xl:top-20 h-[calc(100vh-3.5rem)] lg:h-[calc(100vh-4rem)] 2xl:h-[calc(100vh-5rem)] shadow-2xs select-none",
+          "hidden lg:flex self-start bg-white border-r border-slate-200/80 shrink-0 flex-col justify-between py-4 transition-all duration-300 sticky top-14 lg:top-16 2xl:top-20 h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-4rem)] 2xl:h-[calc(100dvh-5rem)] shadow-2xs select-none",
           isCollapsed ? "w-20 px-2" : "w-64 xl:w-72 px-3"
         )}
       >
-        <div className="space-y-4 overflow-y-auto premium-scrollbar pr-0.5">
+        <div className="flex-1 min-h-0 space-y-4 overflow-y-auto premium-scrollbar pr-0.5">
           {/* Header of Sidebar with Collapse/Expand button */}
           <div className="flex items-center justify-between px-2 pt-1">
             {!isCollapsed && (

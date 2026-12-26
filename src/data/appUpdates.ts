@@ -31,10 +31,41 @@ export const APP_UPDATES: AppUpdate[] = [
     version: `v${pkg.version}`,
     date: "26 de Diciembre, 2026",
     isoDate: "2026-12-26",
+    title: "Barra Superior y Menú Lateral Fijos en Administración",
+    subtitle:
+      "El menú lateral de Administración y el encabezado superior permanecen fijos y visibles al desplazarse por módulos largos.",
+    badgeText: `UI Admin v${pkg.version}`,
+    badgeType: "primary",
+    gradientTheme: "ocean",
+    isMajor: false,
+    summary:
+      "Se corrigió el comportamiento de desplazamiento en el panel de Administración y la estructura principal de la aplicación para que el encabezado superior y la barra lateral izquierda permanezcan fijos en pantalla sin recortarse al hacer scroll.",
+    author: "Equipo de Desarrollo La 30",
+    items: [
+      {
+        title: "Menú Lateral Fijo y Scroll Interno Independiente",
+        description:
+          "El panel lateral de Administración se ancla con altura adaptada al viewport y desplazamiento interno propio, evitando que suba con el contenido o deje espacios en blanco al bajar.",
+        category: "fix",
+        highlight: true,
+      },
+      {
+        title: "Encabezado Sticky y Contenedor Raíz Estabilizado",
+        description:
+          "Se activó el posicionamiento sticky en la barra superior principal y se ajustó el recorte horizontal global a overflow-x: clip para preservar sticky en todas las vistas.",
+        category: "improvement",
+      },
+    ],
+  },
+  {
+    id: "update-v3.5.0",
+    version: "v3.5.0",
+    date: "26 de Diciembre, 2026",
+    isoDate: "2026-12-26",
     title: "Notas de Voz y Reproductor de Audio Integrado en PQRS",
     subtitle:
       "Ahora todo el equipo puede grabar audios directamente en sus reportes y respuestas PQRS con onda visual en vivo y reproductor limpio con control de velocidad.",
-    badgeText: `Audio PQRS v${pkg.version}`,
+    badgeText: "Audio PQRS v3.5.0",
     badgeType: "purple",
     gradientTheme: "purple",
     isMajor: true,

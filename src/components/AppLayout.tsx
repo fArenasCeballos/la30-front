@@ -454,7 +454,7 @@ export function AppLayout() {
 
       {/* Premium Glass Header with Subtle Ambient Store Aura */}
       <header
-        className="relative h-14 lg:h-16 2xl:h-20 border-b bg-white/95 backdrop-blur-md flex items-center px-4 lg:px-6 2xl:px-10 gap-2 lg:gap-4 2xl:gap-8 top-0 z-50 transition-all duration-300"
+        className="sticky h-14 lg:h-16 2xl:h-20 border-b bg-white/95 backdrop-blur-md flex items-center px-4 lg:px-6 2xl:px-10 gap-2 lg:gap-4 2xl:gap-8 top-0 z-50 transition-all duration-300"
         style={{
           backgroundImage: `radial-gradient(450px circle at 180px 0px, ${currentTheme.accent}15, transparent 80%)`,
         }}
