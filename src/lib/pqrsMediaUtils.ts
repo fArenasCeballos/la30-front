@@ -94,7 +94,10 @@ export function normalizeWaveformPeaks(
     return Array.from({ length: safeCount }, () => 0.24);
   }
 
-  const maxPeak = Math.max(...samples.map((v) => (Number.isFinite(v) ? Math.abs(v) : 0)), 0.01);
+  const maxPeak = Math.max(
+    ...samples.map((v) => (Number.isFinite(v) ? Math.abs(v) : 0)),
+    0.01,
+  );
   const result: number[] = [];
 
   for (let i = 0; i < safeCount; i += 1) {

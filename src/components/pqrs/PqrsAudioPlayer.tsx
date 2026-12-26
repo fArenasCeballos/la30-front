@@ -44,7 +44,9 @@ export function PqrsAudioPlayer({
   const [duration, setDuration] = useState<number>(initialDuration);
 
   useEffect(() => {
-    setDuration(draftAudio?.durationSeconds ?? attachment?.duration_seconds ?? 0);
+    setDuration(
+      draftAudio?.durationSeconds ?? attachment?.duration_seconds ?? 0,
+    );
   }, [draftAudio?.durationSeconds, attachment?.duration_seconds]);
 
   useEffect(() => {
@@ -77,7 +79,11 @@ export function PqrsAudioPlayer({
   useEffect(() => {
     const handleOtherPlay = (event: Event) => {
       const custom = event as CustomEvent<string>;
-      if (custom.detail !== playerId && audioRef.current && !audioRef.current.paused) {
+      if (
+        custom.detail !== playerId &&
+        audioRef.current &&
+        !audioRef.current.paused
+      ) {
         audioRef.current.pause();
       }
     };
@@ -93,7 +99,10 @@ export function PqrsAudioPlayer({
       return source;
     }
     return getFallbackWaveform(
-      draftAudio?.id ?? attachment?.path ?? attachment?.file_name ?? "pqrs-audio",
+      draftAudio?.id ??
+        attachment?.path ??
+        attachment?.file_name ??
+        "pqrs-audio",
     );
   }, [draftAudio, attachment]);
 
@@ -222,7 +231,8 @@ export function PqrsAudioPlayer({
         >
           {bars.map((peak, idx) => {
             const threshold = idx / bars.length;
-            const filled = isPlaying || currentTime > 0 ? threshold <= progress : false;
+            const filled =
+              isPlaying || currentTime > 0 ? threshold <= progress : false;
             return (
               <span
                 key={idx}

@@ -1,6 +1,9 @@
 import { Check, Mic, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatAudioDuration, MAX_PQRS_AUDIO_DURATION_SECONDS } from "@/lib/pqrsMediaUtils";
+import {
+  formatAudioDuration,
+  MAX_PQRS_AUDIO_DURATION_SECONDS,
+} from "@/lib/pqrsMediaUtils";
 
 interface PqrsVoiceRecordingBannerProps {
   elapsedSeconds: number;

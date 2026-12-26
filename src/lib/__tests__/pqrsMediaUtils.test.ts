@@ -58,7 +58,9 @@ describe("pqrsMediaUtils", () => {
     expect(bars).toHaveLength(DEFAULT_PQRS_WAVEFORM_BARS);
     expect(bars.every((v) => v >= 0.16 && v <= 1)).toBe(true);
 
-    expect(getFallbackWaveform("seed-a")).toEqual(getFallbackWaveform("seed-a"));
+    expect(getFallbackWaveform("seed-a")).toEqual(
+      getFallbackWaveform("seed-a"),
+    );
     expect(getFallbackWaveform("seed-a")).not.toEqual(
       getFallbackWaveform("seed-b"),
     );
@@ -92,7 +94,9 @@ describe("pqrsMediaUtils", () => {
       }),
     ).toBe(true);
 
-    expect(formatPqrsAttachmentsPreview([audioAtt])).toBe("🎤 Nota de voz (0:18)");
+    expect(formatPqrsAttachmentsPreview([audioAtt])).toBe(
+      "🎤 Nota de voz (0:18)",
+    );
     expect(formatPqrsAttachmentsPreview([audioAtt, audioAtt])).toBe(
       "🎤 2 notas de voz",
     );
